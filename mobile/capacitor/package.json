@@ -27,5 +27,10 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.5.2"
+  },
+  "overrides": {
+    "glob": "15.0.7",
+    "minimatch": "11.0.15",
+    "tar": "8.1.9"
   }
 }
