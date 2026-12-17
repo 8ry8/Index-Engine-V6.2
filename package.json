@@ -26,10 +26,10 @@
     "build:terminal": "tailwindcss -i tools/terminal-tailwind.css -o .tailwind.tmp.css --minify && node tools/inline-tailwind.mjs .tailwind.tmp.css tools/terminal-engine.html"
   },
   "devDependencies": {
-    "@tailwindcss/cli": "^4.3.3",
-    "fake-indexeddb": "^6.2.5",
-    "html-validate": "10.17.0",
-    "jsdom": "^25.0.1",
+    "@tailwindcss/cli": "^4.3.5",
+    "fake-indexeddb": "^6.2.8",
+    "html-validate": "11.21.1",
+    "jsdom": "^31.0.1",
     "tailwindcss": "^4.3.3",
     "yaml": "2.9.1"
   },
