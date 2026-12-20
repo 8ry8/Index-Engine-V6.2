@@ -11,8 +11,9 @@
     "test:v9": "node tools/tests/v9-engine.test.js",
     "check:version": "node tools/check-version.mjs",
     "check:workflows": "node tools/check-workflow-pins.mjs",
+    "check:taxonomy": "node tools/check-taxonomy.mjs",
     "lint:html": "html-validate v9/index.html tools/terminal-engine.html",
-    "lint": "npm run check:version && npm run check:workflows && npm run lint:html && npm run macos:check && npm test",
+    "lint": "npm run check:version && npm run check:workflows && npm run check:taxonomy && npm run lint:html && npm run macos:check && npm test",
     "macos:sync": "node mobile/macos/scripts/sync-web.mjs",
     "macos:verify": "node mobile/macos/scripts/verify-project.mjs",
     "macos:check": "npm run macos:sync && npm run macos:verify",
@@ -30,6 +31,7 @@
     "fake-indexeddb": "^6.2.8",
     "html-validate": "11.21.1",
     "jsdom": "^31.0.1",
+    "jsqr": "1.4.0",
     "tailwindcss": "^4.3.3",
     "yaml": "2.9.1"
   },

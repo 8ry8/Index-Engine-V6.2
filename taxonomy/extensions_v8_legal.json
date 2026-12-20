@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "9.1.0.1",
+  "packId": "v8-litigation-discovery",
+  "label": "V8F Litigation, Discovery & Investigative Extension Pack",
+  "description": "Audited non-conflicting legal, discovery, real-property, and investigative codes ported from V8F (v8f.pplx.app) into V9.1.0.1 controlled slots.",
+  "slots": {
+    "types": {
+      "DEPO": "Deposition transcript",
+      "MOTN": "Motion practice",
+      "BRIE": "Legal brief",
+      "DISC": "Discovery production",
+      "INTR": "Interrogatories",
+      "RFPD": "Request for production",
+      "SUBP": "Subpoena",
+      "EXHB": "Trial or hearing exhibit",
+      "CORDR": "Court order",
+      "JUDG": "Judgment or decree",
+      "STIP": "Stipulation",
+      "NDA": "Non-disclosure agreement",
+      "POA": "Power of attorney",
+      "TRST": "Trust instrument",
+      "DEED": "Property deed",
+      "MEMO": "Legal or internal memorandum",
+      "PIRPT": "Private investigation report",
+      "SURV": "Surveillance log",
+      "BGCHK": "Background check"
+    },
+    "types2": {
+      "TRANS": "Transcript copy",
+      "CERT": "Certified copy",
+      "SERV": "Proof of service"
+    },
+    "privs": {
+      "EYES": "Eyes only / counsel only",
+      "AEO": "Attorneys eyes only"
+    },
+    "origins": {
+      "OPPC": "Opposing counsel",
+      "EXPT": "Expert witness",
+      "WITN": "Fact witness",
+      "PIIV": "Private investigator"
+    }
+  }
+}

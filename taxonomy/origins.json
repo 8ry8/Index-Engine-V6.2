@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "9.1.0.1",
+  "slot": "ORIGIN",
+  "allowNA": false,
+  "fallback": "USER",
+  "codes": {
+    "CLNT": "Client",
+    "OPPS": "Opposing party",
+    "FIRM": "Law firm/internal office",
+    "COUR": "Court",
+    "INTR": "Internal",
+    "3RDP": "Third party",
+    "GOVT": "Government",
+    "HLTH": "Healthcare",
+    "BANK": "Financial institution",
+    "UTIL": "Utility/service provider",
+    "HOUS": "Housing source",
+    "EMAL": "Email intake",
+    "CLOD": "Cloud storage",
+    "APPS": "App/platform",
+    "TELC": "Telecom",
+    "TAXA": "Tax source",
+    "INSR": "Insurance",
+    "MEDIA": "Media",
+    "REPO": "Repository",
+    "USER": "User-created"
+  }
+}

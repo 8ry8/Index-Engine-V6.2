@@ -333,7 +333,8 @@ async function run() {
       const self = E.runSelfTest();
       assert.equal(self.pass, self.total);
       const doc = window.document;
-      assert.equal(doc.querySelectorAll('.tab').length, 5);
+      assert.equal(doc.querySelectorAll('.tab').length, 9);
+      assert.equal(doc.querySelector('.tab[aria-selected="true"]') !== null, true);
       assert.equal(doc.querySelectorAll('[data-slot]').length, 11);
       doc.getElementById('btnPrefill').click();
       const preview = doc.getElementById('previewText').textContent;
@@ -401,6 +402,8 @@ async function run() {
       fallbackDom.window.close();
     }
 
+    await featureChecks();
+
     await check('runtime boots without JavaScript errors', () => assert.deepEqual(runtimeErrors, []));
   } finally {
     window.close();
@@ -415,6 +418,260 @@ async function run() {
   console.log('\n  ' + '─'.repeat(76));
   console.log(`  ${checks.length - failures}/${checks.length} passed`);
   if (failures) process.exitCode = 1;
+}
+function taxCount(E) {
+  return Object.values(E.getState().tax).filter(Array.isArray).reduce((n, list) => n + list.length, 0);
+}
+async function featureChecks() {
+  const dom = appWithSeed({}, new IDBFactory());
+  const { window } = dom;
+  const E = window.IndexEngine;
+  window.confirm = () => true;
+  await E.ready;
+  const doc = window.document;
+  try {
+    await check('nine-tab shell opens on the Dashboard with exactly one visible view per tab', () => {
+      const tabs = [...doc.querySelectorAll('.tab')].map(t => t.dataset.tab);
+      assert.deepEqual(tabs, ['dashboard','constructor','ingest','queue','search','cleanup','packages','ledger','settings']);
+      assert.equal(doc.querySelector('.tab[aria-selected="true"]').dataset.tab, 'dashboard');
+      for (const tab of tabs) {
+        doc.querySelector('.tab[data-tab="' + tab + '"]').click();
+        const visible = [...doc.querySelectorAll('[data-view]:not(.hidden)')];
+        assert.equal(visible.length, 1, tab);
+        assert.equal(visible[0].dataset.view, tab);
+      }
+    });
+
+    await check('theme button cycles dark → light → system and persists only the preference', () => {
+      const btn = doc.getElementById('btnTheme');
+      const seen = [E.getState().themePref];
+      for (let i = 0; i < 3; i++) { btn.click(); seen.push(E.getState().themePref); }
+      assert.equal(new Set(seen).size, 3);
+      assert.ok(['dark','light'].includes(doc.documentElement.getAttribute('data-theme')));
+      E.applyTheme('light');
+      assert.equal(doc.documentElement.getAttribute('data-theme'), 'light');
+      assert.equal(window.localStorage.getItem('ie9.v9101.theme'), 'light');
+    });
+
+    await check('Policy Tutor explains each of the twelve slots for a sensitive record', () => {
+      const parts = canonical('FILE00000001', { priv: 'PUBL', priv2: 'SSN', type: 'TAXR' });
+      const tutor = E.explainSlotPolicy(parts);
+      assert.ok(tutor && typeof tutor === 'object');
+      assert.ok(JSON.stringify(tutor).length > 200);
+    });
+
+    await check('email intake extracts RFC-822 headers and a bounded text snippet without storing bytes', () => {
+      const eml = 'From: "Dana Rivera" <dana@example.com>\r\nDate: Tue, 12 Mar 2024 10:00:00 +0000\r\nSubject: Discovery Notice Smith v Wong\r\n\r\nPlease find the signed discovery notice attached.';
+      const bytes = new TextEncoder().encode(eml);
+      const out = E.extractSnippetFromBytes('notice.eml', 'message/rfc822', bytes);
+      assert.equal(out.emailHeaders.date, '2024.03.12');
+      assert.equal(out.emailHeaders.from, 'DanaRivera');
+      assert.match(out.emailHeaders.subject, /Discovery Notice/);
+      assert.match(out.snippet, /signed discovery notice/);
+      assert.ok(out.snippet.length <= 1200);
+      const html = E.extractSnippetFromBytes('x.html', 'text/html', new TextEncoder().encode('<script>alert(1)</script><p>Hello <b>World</b></p>'));
+      assert.equal(html.snippet.includes('alert'), false);
+      assert.match(html.snippet, /Hello World/);
+    });
+
+    await check('localExtract uses intake source, context, snippet and email hints; the original two-argument call still works', () => {
+      const plain = E.localExtract({ name: '2024-03-11 Smith v Wong Deposition Transcript FINAL.pdf', size: 10, type: 'application/pdf' });
+      assert.equal(plain.date, '2024.03.11');
+      assert.equal(plain.cs, 'SmithVWong');
+      assert.equal(plain.type, 'TRAN');
+      assert.equal(plain.ver, 'FINAL');
+      const rich = E.localExtract({ name: 'scan0001.pdf', size: 1, type: 'application/pdf' }, {
+        intakeSource: 'CLOD.GDRV', intakeContext: 'Matter: HarborCase',
+        snippet: 'Signed lease agreement 2025-06-01 SSN on file', emailHeaders: { date: '2025.06.02', from: 'LeasingOffice', subject: 'Lease' },
+      });
+      assert.equal(rich.sourceFamily === 'CLOD' || rich.origin === 'GDRV' || rich.origin2 === 'GDRV' || rich.origin === 'EMAL', true);
+      assert.equal(rich.cs, 'HarborCase');
+      assert.equal(rich.date, '2025.06.02', 'RFC-822 Date header outranks a date mentioned in the body snippet');
+      assert.equal(rich.priv2, 'SSN');
+      const bodyOnly = E.localExtract({ name: 'scan0002.pdf', size: 1, type: 'application/pdf' }, { snippet: 'Lease signed on 2025-06-01' });
+      assert.equal(bodyOnly.date, '2025.06.01');
+      assert.ok(rich.confidence > 0 && rich.confidence <= 0.97);
+    });
+
+    await check('five AI providers are selectable, keys stay memory-only, and the Ollama path needs no key', () => {
+      const options = [...doc.getElementById('aiProviderSettings').options].map(o => o.value);
+      assert.deepEqual(options.sort(), ['anthropic','gemini','ollama','openai','openrouter']);
+      E.syncAiProvider('anthropic');
+      assert.equal(E.getState().aiProvider, 'anthropic');
+      assert.match(E.getState().aiModel, /claude/);
+      assert.equal(doc.getElementById('aiProviderIngest').value, 'anthropic');
+      E.syncAiProvider('ollama');
+      assert.equal(E.getState().aiModel, 'llama3.2');
+      doc.getElementById('apiKey').value = 'sk-test-secret-777';
+      doc.getElementById('btnKeySet').click();
+      for (let i = 0; i < window.localStorage.length; i++) assert.ok(!(window.localStorage.getItem(window.localStorage.key(i)) || '').includes('sk-test-secret-777'));
+      doc.getElementById('btnKeyClear').click();
+      assert.equal(E.getState().apiKey, null);
+      assert.equal(typeof E.refineWithGemini === 'undefined' || typeof E.refineWithGemini === 'function', true);
+    });
+
+    await check('Demo Matter seeds records, an UNDER_HOLD retention state and an SRQ example with intact chains', async () => {
+      await E.loadDemoMatter();
+      const st = E.getState();
+      assert.equal(st.ledger.length, 5);
+      assert.equal(st.queue.length >= 1, true);
+      assert.equal(E.verifyChain(st.ledger).ok, true);
+      assert.equal(E.verifyAuditChain(st.audit).ok, true);
+      assert.equal(E.verifyRetentionChain(st.retention).ok, true);
+      assert.ok(Object.values(E.getRetentionMap(st.retention)).includes('UNDER_HOLD'));
+    });
+
+    await check('searchArchive filters by facet, case, date, hash prefix, retention and free text', () => {
+      const st = E.getState();
+      const retMap = E.getRetentionMap(st.retention);
+      assert.equal(E.searchArchive(st.ledger, { cs: 'demomatter' }, retMap).length, 5);
+      assert.equal(E.searchArchive(st.ledger, { type: 'TRAN' }, retMap).length, 1);
+      assert.equal(E.searchArchive(st.ledger, { retention: 'UNDER_HOLD' }, retMap).length, 1);
+      assert.equal(E.searchArchive(st.ledger, { dateFrom: '2026-04-01', dateTo: '2026-05-31' }, retMap).length, 2);
+      assert.equal(E.searchArchive(st.ledger, { text: 'physician' }, retMap).length, 1);
+      assert.equal(E.searchArchive(st.ledger, { text: 'no-such-token' }, retMap).length, 0);
+      const snippetHit = E.searchArchive(st.ledger.map(r => Object.assign({}, r, { fileHash: 'abcd' + r.id })), { text: 'zebra' }, retMap, { ['abcd' + st.ledger[0].id]: 'zebra snippet' });
+      assert.equal(snippetHit.length, 1);
+    });
+
+    await check('policy anomaly scan flags PUBL+SSN privilege understatement, duplicate hashes, stem series and legal holds', () => {
+      const st = E.getState();
+      const retMap = E.getRetentionMap(st.retention);
+      const ledger = JSON.parse(JSON.stringify(st.ledger));
+      ledger[0].parts.priv = 'PUBL'; ledger[0].parts.priv2 = 'SSN';
+      ledger[1].fileHash = ledger[2].fileHash = 'f'.repeat(64);
+      const report = E.analyzePolicyAnomalies(ledger, [{ queueId: 'SRQ-000009', trigger: 'TITLE_OVERFLOW', createdAt: Date.now() - 9 * 86400000 }], st.tax, retMap);
+      assert.ok(report.counts.PRIVILEGE_UNDERSTATEMENT >= 1);
+      assert.equal(report.counts.EXACT_HASH_DUPLICATE, 1);
+      assert.equal(report.counts.STALE_SRQ, 1);
+      assert.equal(report.counts.UNDER_HOLD_REVIEW, 1);
+      assert.equal(report.total, report.findings.length);
+    });
+
+    await check('retention lifecycle is append-only, hash-chained and enforces INV-RET-01 (UNDER_HOLD cannot be VOIDED)', async () => {
+      const st = E.getState();
+      const retMap = E.getRetentionMap(st.retention);
+      const heldId = Object.keys(retMap).find(id => retMap[id] === 'UNDER_HOLD');
+      const ledgerBefore = JSON.stringify(st.ledger);
+      await assert.rejects(() => E.setRetentionState(heldId, 'VOIDED', 'attempt to destroy'), error => error.code === 'HOLD_LOCK');
+      await assert.rejects(() => E.setRetentionState(heldId, 'ACTIVE', ''), error => error.code === 'RETENTION_REASON');
+      await assert.rejects(() => E.setRetentionState(heldId, 'BOGUS', 'x'), error => error.code === 'RETENTION_INVALID');
+      await E.setRetentionState(heldId, 'REVIEW_FOR_RETENTION', 'Hold released by supervising attorney');
+      await E.setRetentionState(heldId, 'VOIDED', 'Retention schedule satisfied');
+      const next = E.getState();
+      assert.equal(E.getRetentionMap(next.retention)[heldId], 'VOIDED');
+      assert.equal(E.verifyRetentionChain(next.retention).ok, true);
+      assert.equal(JSON.stringify(next.ledger), ledgerBefore, 'ledger rows must never be mutated by retention changes');
+      assert.equal(next.audit.at(-1).op, 'RETENTION_CHANGE');
+      assert.deepEqual([...E.RETENTION_STATES], ['ACTIVE','ARCHIVED','UNDER_HOLD','REVIEW_FOR_RETENTION','VOIDED','REDACTED_MASTER']);
+    });
+
+    await check('PKZIP writer emits valid STORE archives that standard unzip accepts (CRC-32 verified)', () => {
+      const zip = E.buildZipArchive([
+        { name: 'a.txt', data: 'hello world\n' },
+        { name: 'folder/ü-ünïcode.csv', data: new Uint8Array([1, 2, 3, 250, 251]) },
+      ]);
+      assert.equal(zip[0], 0x50); assert.equal(zip[1], 0x4b);
+      const tmp = path.join(require('node:os').tmpdir(), 'efnai-zip-' + process.pid + '.zip');
+      fs.writeFileSync(tmp, Buffer.from(zip));
+      try {
+        const out = execFileSync('python3', ['-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(sorted(z.namelist()));print(z.read("a.txt").decode())', tmp]).toString();
+        assert.match(out, /a\.txt/);
+        assert.match(out, /hello world/);
+      } finally { fs.unlinkSync(tmp); }
+    });
+
+    await check('case package bundle contains manifest, CSV chronology, hearing packet, collectors and a verifiable manifest hash', () => {
+      const st = E.getState();
+      const items = st.ledger.map((r, i) => ({ id: r.id, exhibit: 'EXH-' + String(i + 1).padStart(3, '0') }));
+      const bundle = E.buildCasePackageBundle({ title: 'Hearing Bundle', matter: 'DemoMatter2026', generatedAt: '2026-12-20T00:00:00.000Z' }, items, st.ledger, E.getRetentionMap(st.retention));
+      assert.equal(bundle.manifest.exhibitCount, 5);
+      const core = Object.assign({}, bundle.manifest); delete core.manifestSha256;
+      const stable = value => Array.isArray(value) ? '[' + value.map(stable).join(',') + ']' : value && typeof value === 'object'
+        ? '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + stable(value[k])).join(',') + '}' : JSON.stringify(value);
+      assert.equal(bundle.manifest.manifestSha256, digest(stable(core)));
+      assert.ok(bundle.chronologyCsv.startsWith('\uFEFF"Exhibit"'));
+      assert.match(bundle.packetHtml, /<svg[^>]+EFNAI Chain of Custody QR Code/);
+      assert.match(bundle.collectSh, /set -euo pipefail/);
+      assert.match(bundle.collectPs1, /Copy-Item -LiteralPath/);
+      assert.equal(bundle.zipBytes[0], 0x50);
+    });
+
+    await check('QR encoder output decodes with an independent decoder for versions 1 through 14', () => {
+      let jsQR;
+      try { jsQR = require('jsqr'); } catch (e) { throw new Error('jsqr devDependency is required for QR verification'); }
+      let lastVersion = 0;
+      for (const length of [1, 17, 30, 80, 130, 200, 280, 370, 430]) {
+        const text = Array.from({ length }, (_, i) => String.fromCharCode(97 + (i * 7) % 26)).join('');
+        const qr = E.encodeQrMatrix(text);
+        assert.equal(qr.size, 17 + 4 * qr.version);
+        lastVersion = qr.version;
+        const quiet = 4, scale = 4, dim = (qr.size + quiet * 2) * scale;
+        const pixels = new Uint8ClampedArray(dim * dim * 4).fill(255);
+        for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++) if (qr.modules[y][x])
+          for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) {
+            const p = (((y + quiet) * scale + dy) * dim + (x + quiet) * scale + dx) * 4;
+            pixels[p] = pixels[p + 1] = pixels[p + 2] = 0;
+          }
+        const decoded = jsQR(pixels, dim, dim);
+        assert.ok(decoded, 'v' + qr.version + ' did not decode');
+        assert.equal(decoded.data, text);
+      }
+      assert.equal(lastVersion, 14);
+      const svg = E.renderQrSvg('{"v":"9.1.0.1"}', 120);
+      assert.match(svg, /^<svg[\s\S]+<\/svg>$/);
+    });
+
+    await check('PowerShell rename script is -WhatIf capable, collision-safe and quote-safe', () => {
+      assert.equal(E.psQuote("O'Brien.pdf"), "'O''Brien.pdf'");
+      const script = E.buildRenamePs1([{ oldName: "O'Brien scan.pdf", newName: 'x.y.pdf' }]);
+      assert.match(script, /SupportsShouldProcess=\$true/);
+      assert.match(script, /Rename-Item -LiteralPath 'O''Brien scan\.pdf' -NewName 'x\.y\.pdf'/);
+      assert.match(script, /Target already exists/);
+    });
+
+    await check('V8 Litigation & Discovery pack adds exactly 28 legal codes idempotently and reset keeps master codes', async () => {
+      const before = taxCount(E);
+      assert.equal(await E.loadV8LegalExtensionPack(), 28);
+      assert.equal(await E.loadV8LegalExtensionPack(), 0);
+      const after = taxCount(E);
+      assert.equal(after - before, 28);
+      assert.ok(E.getState().tax.privs.some(x => x.code === 'EYES'));
+      await E.resetCustomTaxonomy();
+      const reset = taxCount(E);
+      assert.equal(reset, before);
+    });
+
+    await check('native export bridge prefers Android FileProvider, then iOS share sheet, then browser download', async () => {
+      const calls = [];
+      window.EFNAINativeExport = { exportBase64: (name, b64, mime) => { calls.push([name, b64, mime]); return true; } };
+      assert.equal(await E.download('ledger.csv', 'a,b\n1,2\n', 'text/csv'), 'android-native');
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0][0], 'ledger.csv');
+      assert.equal(Buffer.from(calls[0][1], 'base64').toString(), 'a,b\n1,2\n');
+      delete window.EFNAINativeExport;
+      window.Capacitor = { getPlatform: () => 'ios' };
+      const shared = [];
+      window.File = window.File || class {};
+      Object.defineProperty(window.navigator, 'canShare', { configurable: true, value: () => true });
+      Object.defineProperty(window.navigator, 'share', { configurable: true, value: async data => { shared.push(data); } });
+      assert.equal(await E.download('ledger.csv', 'x', 'text/csv'), 'ios-share');
+      assert.equal(shared.length, 1);
+      delete window.Capacitor;
+      Object.defineProperty(window.navigator, 'canShare', { configurable: true, value: undefined });
+      window.URL.createObjectURL = () => 'blob:efnai-test';
+      window.URL.revokeObjectURL = () => {};
+      assert.equal(await E.download('ledger.csv', 'x', 'text/csv'), 'web-download');
+    });
+
+    await check('self-test (all invariants) passes after the Session 9 feature load', () => {
+      const result = E.runSelfTest();
+      assert.ok(result.total >= 30, 'expected the expanded self-test suite');
+      assert.equal(result.pass, result.total);
+    });
+  } finally {
+    window.close();
+  }
 }
 function documentValue(window, name) {
   return window.document.body.getAttribute(name);

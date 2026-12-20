@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "9.1.0.1",
+  "slot": "VER",
+  "allowNA": false,
+  "fallback": "v01",
+  "pattern": "^(?:v(?:0[1-9]|[1-9]\\d)|DRAFT|FINAL|REV|EXE)$",
+  "codes": {
+    "v01": "First version",
+    "v02": "Second version",
+    "v03": "Third version",
+    "DRAFT": "Draft",
+    "FINAL": "Final",
+    "REV": "Revised",
+    "EXE": "Executed"
+  }
+}
