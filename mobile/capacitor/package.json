@@ -4,7 +4,7 @@
   "private": true,
   "description": "Capacitor native shell for the EFNAI Index Engine V9.1.0.1 SPA",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "test": "npm run web:sync && node scripts/verify-project.mjs",
