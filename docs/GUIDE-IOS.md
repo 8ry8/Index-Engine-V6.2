@@ -161,4 +161,12 @@ The native alternative still needs migration tests, transaction-failure tests, f
 | App Store Connect rejects a build number | Build number was already uploaded for that version | Increment `CURRENT_PROJECT_VERSION` and `ios/App/App.xcodeproj` build settings together, rerun `npm test`, and archive again |
 | Files picker/export behavior differs on device | Simulator does not reproduce all Files/share-provider behaviors | Validate on real iOS hardware with iCloud Drive and a local Files location, including cancel and error paths |
 
-Locally verified in this workspace: `npm ci`, `npm run ios:sync`, mobile `npm test`, Android sync, and `npm audit --audit-level=moderate` (zero advisories). Not verified here: Xcode Simulator build, physical-device behavior, signed archive, App Store export/upload. Those require macOS/Xcode and, for distribution, Apple signing assets. Session 7's hosted macOS CI must run both unsigned simulator build and archive before the archive gate is marked passed.
+Locally verified in this workspace: `npm ci`, `npm run ios:sync`, mobile `npm test` (including dynamic Capacitor version alignment, `PrivacyInfo.xcprivacy` in Xcode `Resources`, and App Store kit checks), Android sync, and `npm audit --audit-level=moderate` (zero advisories).
+
+### Session 9 App Store Connect Release Kit & Privacy Manifest
+
+- **Apple Privacy Manifest (`mobile/capacitor/ios/App/App/PrivacyInfo.xcprivacy`):** Declares `NSPrivacyTracking = false`, empty `NSPrivacyCollectedDataTypes`, and Required Reason APIs `NSPrivacyAccessedAPICategoryUserDefaults` (`CA92.1`) and `NSPrivacyAccessedAPICategoryFileTimestamp` (`C617.1`), wired into the Xcode `Resources` build phase.
+- **Native Share Sheet Export Bridge:** Inside Capacitor on iOS, `v9/index.html` routes CSV, JSONL, ZIP case packages, QR codes, and encrypted backups through `navigator.share({ files })`.
+- **Store Submission Kit (`mobile/capacitor/ios/app-store/`):** Includes `ExportOptions.template.plist` (copy to untracked `ExportOptions.plist` with your Apple Team ID), `app-store-metadata.json`, and `privacy-nutrition-label.md` (with App Review notes for one-tap Demo Matter testing).
+
+Not verified inside this Linux workspace: Xcode Simulator build, physical-device behavior, signed archive, and App Store Connect upload. Those require macOS/Xcode 26+ and your Apple Developer Program signing assets.

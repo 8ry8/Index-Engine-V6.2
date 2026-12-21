@@ -9,8 +9,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(here, '..');
 const appPackage = JSON.parse(await fs.readFile(path.join(appRoot, 'package.json'), 'utf8'));
 const config = JSON.parse(await fs.readFile(path.join(appRoot, 'capacitor.config.json'), 'utf8'));
-const version = '8.7.1';
-assert.equal(appPackage.dependencies['@capacitor/core'], version);
+const version = appPackage.dependencies['@capacitor/core'];
+assert.match(version, /^\d+\.\d+\.\d+$/, 'Capacitor version must be pinned to an exact semver');
+const escapedCapVersion = version.replaceAll('.', '\\.');
 assert.equal(appPackage.dependencies['@capacitor/android'], version);
 assert.equal(appPackage.dependencies['@capacitor/ios'], version);
 assert.equal(appPackage.devDependencies['@capacitor/cli'], version);
@@ -36,12 +37,19 @@ const gradle = await fs.readFile(path.join(androidRoot, 'app/build.gradle'), 'ut
 assert.match(gradle, /applicationId\s+"org\.efnai\.indexengine"/);
 assert.match(gradle, /versionCode\s+90101/);
 assert.match(gradle, /versionName\s+"9\.1\.0\.1"/);
+assert.match(gradle, /EFNAI_KEYSTORE_PATH/);
 const manifest = await fs.readFile(path.join(androidRoot, 'app/src/main/AndroidManifest.xml'), 'utf8');
 assert.match(manifest, /android\.permission\.INTERNET/);
 assert.match(manifest, /android:allowBackup="false"/);
 assert.match(manifest, /android:usesCleartextTraffic="false"/);
 assert.match(manifest, /android:dataExtractionRules="@xml\/data_extraction_rules"/);
 assert.doesNotMatch(manifest, /READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|usesCleartextTraffic="true"/);
+const mainActivity = await fs.readFile(path.join(androidRoot, 'app/src/main/java/org/efnai/indexengine/MainActivity.java'), 'utf8');
+assert.match(mainActivity, /EFNAINativeExport/);
+assert.match(mainActivity, /@JavascriptInterface/);
+assert.match(mainActivity, /FileProvider\.getUriForFile/);
+const proguard = await fs.readFile(path.join(androidRoot, 'app/proguard-rules.pro'), 'utf8');
+assert.match(proguard, /MainActivity\$NativeExportBridge/);
 const extractionRules = await fs.readFile(path.join(androidRoot, 'app/src/main/res/xml/data_extraction_rules.xml'), 'utf8');
 assert.match(extractionRules, /<cloud-backup>/);
 assert.match(extractionRules, /<device-transfer>/);
@@ -55,6 +63,8 @@ const wrapperProperties = await fs.readFile(path.join(androidRoot, 'gradle/wrapp
 assert.match(wrapperProperties, /distributionSha256Sum=ed1a8d686605fd7c23bdf62c7fc7add1c5b23b2bbc3721e661934ef4a4911d7c/);
 const wrapperJar = await fs.readFile(path.join(androidRoot, 'gradle/wrapper/gradle-wrapper.jar'));
 assert.equal(createHash('sha256').update(wrapperJar).digest('hex'), '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172');
+for (const file of ['store-listing.json', 'data-safety-declaration.md', 'build-signed-aab.sh'])
+  await fs.access(path.join(androidRoot, 'play-store', file));
 
 const iosRoot = path.join(appRoot, 'ios');
 const iosProject = await fs.readFile(path.join(iosRoot, 'App/App.xcodeproj/project.pbxproj'), 'utf8');
@@ -62,9 +72,13 @@ assert.match(iosProject, /PRODUCT_BUNDLE_IDENTIFIER = org\.efnai\.indexengine;/)
 assert.match(iosProject, /IPHONEOS_DEPLOYMENT_TARGET = 15\.0;/);
 assert.match(iosProject, /CURRENT_PROJECT_VERSION = 90101;/);
 assert.match(iosProject, /MARKETING_VERSION = 9\.1\.0\.1;/);
+assert.match(iosProject, /PrivacyInfo\.xcprivacy in Resources/);
+const iosPrivacy = await fs.readFile(path.join(iosRoot, 'App/App/PrivacyInfo.xcprivacy'), 'utf8');
+assert.match(iosPrivacy, /CA92\.1/);
+assert.match(iosPrivacy, /C617\.1/);
 const swiftPackage = await fs.readFile(path.join(iosRoot, 'App/CapApp-SPM/Package.swift'), 'utf8');
 assert.match(swiftPackage, /\.iOS\(\.v15\)/);
-assert.match(swiftPackage, /exact: "8\.7\.1"/);
+assert.match(swiftPackage, new RegExp(`exact: "${escapedCapVersion}"`));
 const iosInfo = await fs.readFile(path.join(iosRoot, 'App/App/Info.plist'), 'utf8');
 assert.match(iosInfo, /<string>Index Engine<\/string>/);
 assert.doesNotMatch(iosInfo, /NSCameraUsageDescription|NSMicrophoneUsageDescription|NSLocationWhenInUseUsageDescription/);
@@ -72,4 +86,7 @@ const appIcon = await fs.readFile(path.join(iosRoot, 'App/App/Assets.xcassets/Ap
 assert.equal(appIcon.readUInt32BE(16), 1024, 'iOS App Store icon must be 1024 px wide');
 assert.equal(appIcon.readUInt32BE(20), 1024, 'iOS App Store icon must be 1024 px tall');
 await fs.access(path.join(iosRoot, 'App/App/Assets.xcassets/Splash.imageset/splash-2732x2732.png'));
-console.log('Capacitor Android and iOS skeletons verified: local V9 assets, pinned 8.7.1, secure defaults, app identity and versions.');
+for (const file of ['ExportOptions.template.plist', 'app-store-metadata.json', 'privacy-nutrition-label.md'])
+  await fs.access(path.join(iosRoot, 'app-store', file));
+
+console.log(`Capacitor Android and iOS projects verified: local V9 assets, aligned Capacitor ${version}, FileProvider export bridge, PrivacyInfo.xcprivacy, and Play/App Store release kits.`);

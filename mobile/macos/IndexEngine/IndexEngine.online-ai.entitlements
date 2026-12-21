@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Confines the app to its own container. Required for notarization and for
+	     the Mac App Store. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- The app serves its own bundled web assets over 127.0.0.1 on an ephemeral
+	     kernel-assigned port. It never accepts connections from the network. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<!-- File-input ingestion and the export save panel. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- Opt-in outbound network access for user-initiated BYOK AI classification
+	     (Gemini, Claude, OpenRouter, OpenAI, or local Ollama). Selected only when
+	     signing with the enable-network-ai flag in sign-app.sh. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+</dict>
+</plist>

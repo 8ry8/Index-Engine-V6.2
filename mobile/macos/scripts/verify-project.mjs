@@ -76,10 +76,20 @@ assert.match(project, /CODE_SIGN_ENTITLEMENTS = IndexEngine\/IndexEngine\.entitl
 assert.match(project, /INFOPLIST_FILE = IndexEngine\/Info\.plist;/);
 assert.match(project, /SWIFT_VERSION = 5\.0;/);
 assert.match(project, /www in Resources/, 'the synced www bundle must be copied as a resource');
+assert.match(project, /PrivacyInfo\.xcprivacy in Resources/, 'PrivacyInfo.xcprivacy must be copied into app resources');
 for (const file of expectedSources) {
   const token = file === 'NSAlert+IndexEngine.swift' ? 'NSAlert\\+IndexEngine\\.swift' : file;
   assert.match(project, new RegExp(`${token} in Sources`), `${file} must be in the Sources build phase`);
 }
+
+// ── Privacy manifest & native Workspace menu wiring ──────────────────────
+const privacyPlist = await read('IndexEngine/PrivacyInfo.xcprivacy');
+assert.match(privacyPlist, /CA92\.1/);
+assert.match(privacyPlist, /C617\.1/);
+const appSwift = await read('IndexEngine/IndexEngineApp.swift');
+assert.match(appSwift, /CommandMenu\("Workspace"\)/);
+const controllerSwift = await read('IndexEngine/BrowserController.swift');
+assert.match(controllerSwift, /indexEngineSelectTab/);
 
 // ── Info.plist ───────────────────────────────────────────────────────────
 const infoPlist = await read('IndexEngine/Info.plist');
@@ -91,7 +101,7 @@ assert.match(infoPlist, /<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/)
 // The app is offline-first; no background location/camera/contacts declarations.
 assert.doesNotMatch(infoPlist, /NSCameraUsageDescription|NSMicrophoneUsageDescription|NSLocationWhenInUseUsageDescription|NSContactsUsageDescription/);
 
-// ── Entitlements: least privilege ────────────────────────────────────────
+// ── Entitlements: least privilege by default, opt-in file for BYOK AI ────
 const entitlements = await read('IndexEngine/IndexEngine.entitlements');
 assert.match(entitlements, /<key>com\.apple\.security\.app-sandbox<\/key>\s*<true\/>/);
 assert.match(entitlements, /<key>com\.apple\.security\.network\.server<\/key>\s*<true\/>/);
@@ -102,6 +112,9 @@ assert.doesNotMatch(
   'the shipped app must not request outbound network access; the engine works offline'
 );
 assert.doesNotMatch(entitlements, /com\.apple\.security\.cs\.disable-library-validation|com\.apple\.security\.cs\.allow-dyld-environment-variables|com\.apple\.security\.cs\.allow-jit/);
+const onlineAiEntitlements = await read('IndexEngine/IndexEngine.online-ai.entitlements');
+assert.match(onlineAiEntitlements, /<key>com\.apple\.security\.app-sandbox<\/key>\s*<true\/>/);
+assert.match(onlineAiEntitlements, /<key>com\.apple\.security\.network\.client<\/key>\s*<true\/>/);
 
 // ── App icon: every macOS slot must exist at the right pixel size ────────
 const iconDir = path.join(appRoot, 'IndexEngine', 'Assets.xcassets', 'AppIcon.appiconset');
@@ -122,5 +135,5 @@ for (const slot of iconCatalog.images) {
 console.log(
   `macOS shell verified: bundled V9.1.0.1 assets byte-identical, ` +
     `org.efnai.indexengine, macOS 13.0+, universal arm64+x86_64, ` +
-    `version ${version} (${versionCode}), sandboxed with least-privilege entitlements.`
+    `version ${version} (${versionCode}), PrivacyInfo.xcprivacy, Workspace menus, and least-privilege entitlements.`
 );

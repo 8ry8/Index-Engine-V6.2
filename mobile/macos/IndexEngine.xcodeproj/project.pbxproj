@@ -17,6 +17,7 @@
 		EF8A03000000000000000008 /* WebBrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF8A02000000000000000008 /* WebBrowserView.swift */; };
 		EF8A0300000000000000000B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EF8A0200000000000000000B /* Assets.xcassets */; };
 		EF8A0300000000000000000C /* www in Resources */ = {isa = PBXBuildFile; fileRef = EF8A0200000000000000000C /* www */; };
+		EF8A0300000000000000000D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = EF8A0200000000000000000D /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -33,6 +34,8 @@
 		EF8A0200000000000000000A /* IndexEngine.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = IndexEngine.entitlements; sourceTree = "<group>"; };
 		EF8A0200000000000000000B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		EF8A0200000000000000000C /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
+		EF8A0200000000000000000D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		EF8A0200000000000000000E /* IndexEngine.online-ai.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "IndexEngine.online-ai.entitlements"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -67,6 +70,8 @@
 			children = (
 				EF8A02000000000000000009 /* Info.plist */,
 				EF8A0200000000000000000A /* IndexEngine.entitlements */,
+				EF8A0200000000000000000E /* IndexEngine.online-ai.entitlements */,
+				EF8A0200000000000000000D /* PrivacyInfo.xcprivacy */,
 				EF8A0200000000000000000B /* Assets.xcassets */,
 				EF8A02000000000000000005 /* IndexEngineApp.swift */,
 				EF8A02000000000000000001 /* AppDelegate.swift */,
@@ -149,6 +154,7 @@
 			files = (
 				EF8A0300000000000000000C /* www in Resources */,
 				EF8A0300000000000000000B /* Assets.xcassets in Resources */,
+				EF8A0300000000000000000D /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

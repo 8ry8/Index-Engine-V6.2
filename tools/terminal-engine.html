@@ -175,7 +175,11 @@ var VARIABLES = [
   { key:'NODE_MAJOR', label:'Node major version',  def:'20',                          hint:'LTS' },
   { key:'KEY_ALIAS',  label:'Signing key alias',   def:'indexengine',                 hint:'keystore alias' },
   { key:'TEAM_ID',    label:'Apple Team ID',       def:'ABCDE12345',                  hint:'10-char team id' },
-  { key:'AVD',        label:'Android emulator',    def:'Pixel_8_API_34',              hint:'avdmanager name' }
+  { key:'AVD',        label:'Android emulator',    def:'Pixel_8_API_34',              hint:'avdmanager name' },
+  { key:'LEDGER_PATH',label:'Python ledger JSON',  def:'./efnai-ledger.json',         hint:'atomic store file' },
+  { key:'INBOX_DIR',  label:'Intake / inbox dir',  def:'./inbox',                     hint:'source directory' },
+  { key:'ARCHIVE_DIR',label:'Archive target dir',  def:'./archive',                   hint:'renamed output dir' },
+  { key:'MATTER_CASE',label:'Case / matter label', def:'DemoMatter2026',              hint:'PascalCase matter' }
 ];
 
 /* ── Directive catalogue ─────────────────────────────────────────────── */
@@ -1376,6 +1380,164 @@ var RECIPES = [
     expect:'Every line reports "OK".',
     verify:'Re-running sha256sum -c after a fresh clone and rebuild reproduces the identical digest set (a reproducible build).',
     fail:'Digests differ between machines → nondeterministic build. Pin the toolchain and remove timestamps from the output, or accept documented non-reproducibility.' }
+  ]
+},
+
+/* ══════════════════════ 9. PYTHON BATCH & ROLLBACK ══════════════════════ */
+{
+  id:'py-batch', icon:'🐍', name:'Python Batch & Rollback',
+  blurb:'Zero-dependency Python V9.1.0.1 batch renamer with dry-run preview, SRQ quarantine, rollback manifest, and cross-OS rename scripts.',
+  tags:['python','batch','rollback','v9'],
+  steps:[
+  { id:'pyb-01', title:'Run Python suite self-test & unit tests',
+    why:'Confirms 166+28 taxonomy parity, 10,000-name round-trips, and byte-exact JS/Python hash-chain compatibility before touching user files.',
+    cmd:{ unix:['python3 -m python_tools selftest','npm run test:python'],
+          win: ['python -m python_tools selftest','npm run test:python'] },
+    expect:'selftest prints `"ok": true` (10/10) and unittest passes all suites.',
+    verify:'Exit code is 0 with zero failed checks.',
+    fail:'Ensure Python 3.11+ is on PATH (`python3 --version`). No pip install is required.' },
+
+  { id:'pyb-02', title:'Preview batch renames in dry-run mode (default)',
+    why:'Dry-run hashes every file, runs deterministic extraction, and separates conformant files from SRQ items without modifying disk.',
+    cmd:{ unix:['python3 -m python_tools batch-rename "«INBOX_DIR»" --ledger "«LEDGER_PATH»" --case "«MATTER_CASE»"'],
+          win: ['python -m python_tools batch-rename "«INBOX_DIR»" --ledger "«LEDGER_PATH»" --case "«MATTER_CASE»"'] },
+    expect:'JSON output lists `"dryRun": true`, `planned` renames, and any `queued` SRQ items.',
+    verify:'Source directory files remain untouched while every planned name has 14 dot-fields.',
+    fail:'Missing date or TITLE > 35 items appear under `queued` by design (INV-SRQ-01/02) and are never truncated.' },
+
+  { id:'pyb-03', title:'Execute batch rename with rollback manifest & scripts',
+    why:'Commits conformant files atomically to the hash-chained ledger, renames them safely, and writes a SHA-256 rollback manifest plus bash/PowerShell/batch scripts.',
+    cmd:{ unix:['python3 -m python_tools batch-rename "«INBOX_DIR»" --ledger "«LEDGER_PATH»" --case "«MATTER_CASE»" --execute --rollback-manifest ./rollback.json --emit-scripts ./rename-scripts'],
+          win: ['python -m python_tools batch-rename "«INBOX_DIR»" --ledger "«LEDGER_PATH»" --case "«MATTER_CASE»" --execute --rollback-manifest .\\rollback.json --emit-scripts .\\rename-scripts'] },
+    expect:'Committed files are renamed on disk, `rollback.json` is written, and `rename-scripts/` contains rename.sh, rename.ps1, rename.bat, and undo-rename.sh.',
+    verify:'`python3 -m python_tools verify --ledger "«LEDGER_PATH»"` reports `"chainsOk": true`.',
+    fail:'If a destination file already exists, execution stops cleanly with `TARGET_EXISTS`.' },
+
+  { id:'pyb-04', title:'Roll back a batch rename with SHA-256 verification',
+    why:'Restores original filenames in reverse order only if every file still matches its recorded intake SHA-256 digest.',
+    cmd:{ unix:['python3 -m python_tools rollback ./rollback.json'],
+          win: ['python -m python_tools rollback .\\rollback.json'] },
+    expect:'JSON output lists every restored file path with zero skipped or corrupted items.',
+    verify:'Original filenames exist again in `«INBOX_DIR»`.',
+    fail:'`INTEGRITY_FAILED` means a file was altered after renaming — inspect before passing `--no-verify-hash`.' }
+  ]
+},
+
+/* ══════════════════════ 10. WATCHER & CLOUD INTAKE ══════════════════════ */
+{
+  id:'py-watch-cloud', icon:'📥', name:'Watcher & Cloud Intake',
+  blurb:'Automated inbox folder watcher with SHA-256 deduplication and RFC-822 .eml / cloud-synced folder ingestion.',
+  tags:['watcher','email','cloud','intake'],
+  steps:[
+  { id:'pwc-01', title:'Run a single-pass inbox watch & quarantine sweep',
+    why:'Moves conformant files into the archive directory, skips exact SHA-256 duplicates, and quarantines uncertain files for Smart Review.',
+    cmd:{ unix:['python3 -m python_tools watch --inbox "«INBOX_DIR»" --archive "«ARCHIVE_DIR»" --ledger "«LEDGER_PATH»" --case "«MATTER_CASE»" --once'],
+          win: ['python -m python_tools watch --inbox "«INBOX_DIR»" --archive "«ARCHIVE_DIR»" --ledger "«LEDGER_PATH»" --case "«MATTER_CASE»" --once'] },
+    expect:'JSON lists `archived`, `quarantined`, and `duplicatesSkipped` arrays.',
+    verify:'Archived files appear under `«ARCHIVE_DIR»`; quarantined files carry `SRQ-######__` prefixes.',
+    fail:'Omit `--once` to keep the watcher running continuously (`--poll 2.0`).' },
+
+  { id:'pwc-02', title:'Ingest an .eml message or synced cloud folder',
+    why:'Parses RFC-822 headers and MIME attachments, tags provenance (`EMAL.GMAL`, `CLOD.GDRV`, `CLOD.DBOX`, `CLOD.ONDR`, `REPO.GTHB`), and never stores raw bytes in the ledger.',
+    cmd:{ unix:['python3 -m python_tools cloud-intake "«INBOX_DIR»" --ledger "«LEDGER_PATH»" --provider gdrive --case "«MATTER_CASE»"'],
+          win: ['python -m python_tools cloud-intake "«INBOX_DIR»" --ledger "«LEDGER_PATH»" --provider gdrive --case "«MATTER_CASE»"'] },
+    expect:'JSON reports `sourceTag: "CLOD.GDRV"` plus committed and queued item counts.',
+    verify:'`python3 -m python_tools verify --ledger "«LEDGER_PATH»"` confirms all three hash chains are intact.',
+    fail:'Pass an `.eml` file path directly with `--extract-attachments ./attachments` to unpack MIME attachments.' },
+
+  { id:'pwc-03', title:'Install a scheduled daily governance audit',
+    why:'Emits native OS scheduler definitions (`cron`, `launchd`, `systemd`, `schtasks`) to verify hash chains and detect anomalies daily.',
+    cmd:{ unix:['python3 -m python_tools schedule launchd --repo-dir . --ledger "«LEDGER_PATH»"'],
+          win: ['python -m python_tools schedule schtasks --repo-dir . --ledger "«LEDGER_PATH»"'] },
+    expect:'Prints a ready-to-install launchd plist (macOS/Unix) or `schtasks` command (Windows).',
+    verify:'Run `python3 -m python_tools verify --ledger "«LEDGER_PATH»" --report ./audit-report.json` manually once to test.',
+    fail:'Use `cron` or `systemd` instead of `launchd` on Linux hosts.' }
+  ]
+},
+
+/* ══════════════════════ 11. FTS5 SEARCH & CASE PACKAGES ══════════════════════ */
+{
+  id:'py-search-pkg', icon:'📦', name:'FTS5 Search & Case Packages',
+  blurb:'SQLite FTS5 faceted archive search, 7-category anomaly scanning, INV-RET-01 retention holds, and deterministic exhibit ZIP bundles.',
+  tags:['search','fts5','retention','packages'],
+  steps:[
+  { id:'psp-01', title:'Query the archive with SQLite FTS5 & facets',
+    why:'Indexes every committed ledger row into SQLite FTS5 for sub-millisecond full-text and faceted retrieval.',
+    cmd:{ unix:['python3 -m python_tools search --ledger "«LEDGER_PATH»" --cs "«MATTER_CASE»" --text transcript'],
+          win: ['python -m python_tools search --ledger "«LEDGER_PATH»" --cs "«MATTER_CASE»" --text transcript'] },
+    expect:'JSON prints `count` and chronologically ordered matching records.',
+    verify:'Add `--retention UNDER_HOLD`, `--type TRAN`, or `--hash-prefix` to narrow results.',
+    fail:'If `count` is 0, drop `--text` to list every record for `«MATTER_CASE»`.' },
+
+  { id:'psp-02', title:'Apply an INV-RET-01 Legal Hold and scan anomalies',
+    why:'Records retention transitions in a separate append-only hash chain so `UNDER_HOLD` items can never be voided, and checks all 7 governance anomaly classes.',
+    cmd:{ unix:['python3 -m python_tools retention --ledger "«LEDGER_PATH»" --id FILE00000001 --state UNDER_HOLD --reason "Preservation order"',
+                'python3 -m python_tools anomalies --ledger "«LEDGER_PATH»"'],
+          win: ['python -m python_tools retention --ledger "«LEDGER_PATH»" --id FILE00000001 --state UNDER_HOLD --reason "Preservation order"',
+                'python -m python_tools anomalies --ledger "«LEDGER_PATH»"'] },
+    expect:'Retention prints `RET-000001`; anomalies reports counts across all 7 categories.',
+    verify:'Attempting `--state VOIDED` on `FILE00000001` exits with `HOLD_LOCK` until the hold is explicitly released.',
+    fail:'`RETENTION_NOT_FOUND` means `FILE00000001` is not yet in `«LEDGER_PATH»`.' },
+
+  { id:'psp-03', title:'Build a deterministic Case Package ZIP bundle',
+    why:'Packages `MANIFEST.json` (with `manifestSha256`), `CHRONOLOGY.csv`, printable `HEARING_PACKET_INDEX.html`, collector scripts, and optional exhibit files.',
+    cmd:{ unix:['python3 -m python_tools package --ledger "«LEDGER_PATH»" --matter "«MATTER_CASE»" --out "./«MATTER_CASE»-CasePackage.zip" --source-dir "«ARCHIVE_DIR»"'],
+          win: ['python -m python_tools package --ledger "«LEDGER_PATH»" --matter "«MATTER_CASE»" --out ".\\«MATTER_CASE»-CasePackage.zip" --source-dir "«ARCHIVE_DIR»"'] },
+    expect:'Prints `manifestSha256`, `exhibitCount`, and `embeddedFiles`.',
+    verify:'`unzip -t "./«MATTER_CASE»-CasePackage.zip"` reports zero errors.',
+    fail:'Omit `--source-dir` if you only want the metadata/index/collector bundle without copying raw exhibits.' }
+  ]
+},
+
+/* ══════════════════════ 12. MAC, iOS & PLAY STORE RELEASE ══════════════════════ */
+{
+  id:'store-release', icon:'🏪', name:'Mac, iOS & Play Store Release',
+  blurb:'End-to-end release commands for signed & notarized macOS DMG, iOS App Store IPA archive, and signed Android Google Play AAB.',
+  tags:['macos','ios','android','store','release'],
+  steps:[
+  { id:'rel-01', title:'Rebuild SPA, sync native shells & pass all CI gates',
+    why:'Guarantees that Web, macOS, iOS, and Android bundle the exact byte-identical V9.1.0.1 SPA and pass every verification gate.',
+    cmd:{ unix:['npm run build:spa && npm run build:terminal','npm run lint && npm run check:build','npm --prefix mobile/capacitor run android:sync && npm --prefix mobile/capacitor run ios:sync && npm --prefix mobile/capacitor test'],
+          win: ['npm run build:spa; npm run build:terminal','npm run lint; npm run check:build','npm --prefix mobile/capacitor run android:sync; npm --prefix mobile/capacitor run ios:sync; npm --prefix mobile/capacitor test'] },
+    expect:'All HTML, taxonomy, JS, Python, macOS, and Capacitor checks exit 0.',
+    verify:'`git status` shows no unexpected diffs outside intended release assets.',
+    fail:'Run `npm ci && npm --prefix mobile/capacitor ci` if node_modules are missing.' },
+
+  { id:'rel-02', title:'Build signed Android App Bundle (.aab) for Google Play',
+    why:'Uses environment-variable signing (zero secrets in git) to compile `app-release.aab` for Play Console upload.',
+    cmd:{ unix:['export EFNAI_KEYSTORE_PATH="$HOME/keys/efnai-upload.keystore"',
+                'export EFNAI_KEY_ALIAS="«KEY_ALIAS»"',
+                '# Also export EFNAI_KEYSTORE_PASSWORD and EFNAI_KEY_PASSWORD before running:',
+                'bash mobile/capacitor/android/play-store/build-signed-aab.sh'],
+          win: ['$env:EFNAI_KEYSTORE_PATH="$HOME\\keys\\efnai-upload.keystore"',
+                '$env:EFNAI_KEY_ALIAS="«KEY_ALIAS»"',
+                '# Set $env:EFNAI_KEYSTORE_PASSWORD and $env:EFNAI_KEY_PASSWORD before building',
+                'npm --prefix mobile/capacitor run android:release'] },
+    expect:'Produces `mobile/capacitor/android/app/build/outputs/bundle/release/app-release.aab` and prints its SHA-256 digest.',
+    verify:'Upload `app-release.aab` in Google Play Console using `mobile/capacitor/android/play-store/store-listing.json` and `data-safety-declaration.md`.',
+    fail:'Pass `--unsigned-check` on macOS/Linux to validate the Gradle bundle pipeline without a keystore.' },
+
+  { id:'rel-03', title:'Archive & export iOS App Store IPA (macOS + Xcode 26+)',
+    why:'Creates a signed Release `.xcarchive` containing `PrivacyInfo.xcprivacy` and exports an App Store Connect `.ipa`.',
+    cmd:{ unix:['sed "s/REPLACE_WITH_APPLE_TEAM_ID/«TEAM_ID»/" mobile/capacitor/ios/app-store/ExportOptions.template.plist > mobile/capacitor/ios/app-store/ExportOptions.plist',
+                'xcodebuild -project mobile/capacitor/ios/App/App.xcodeproj -scheme App -configuration Release -destination "generic/platform=iOS" -archivePath mobile/capacitor/ios/App/build/Index-Engine.xcarchive archive',
+                'xcodebuild -exportArchive -archivePath mobile/capacitor/ios/App/build/Index-Engine.xcarchive -exportOptionsPlist mobile/capacitor/ios/app-store/ExportOptions.plist -exportPath mobile/capacitor/ios/App/build/export'],
+          win: ['# iOS App Store archives require macOS with Xcode 26+ and Apple Team ID «TEAM_ID».',
+                '# Copy mobile/capacitor/ios/app-store/ExportOptions.template.plist on a Mac build host.'] },
+    expect:'Exports a signed `.ipa` under `mobile/capacitor/ios/App/build/export/`.',
+    verify:'Upload via Xcode Organizer or Transporter using `mobile/capacitor/ios/app-store/app-store-metadata.json` and `privacy-nutrition-label.md`.',
+    fail:'`ExportOptions.plist` is gitignored so your Team ID never enters version control.' },
+
+  { id:'rel-04', title:'Sign, notarize & staple universal macOS DMG',
+    why:'Produces a Gatekeeper-notarized universal (`arm64` + `x86_64`) macOS DMG with offline-by-default entitlements (or pass `--enable-network-ai` for BYOK AI).',
+    cmd:{ unix:['export SIGN_IDENTITY="Developer ID Application: Your Name («TEAM_ID»)"',
+                'export NOTARY_PROFILE="index-engine"',
+                'bash mobile/macos/scripts/sign-app.sh'],
+          win: ['# macOS Developer ID signing and notarization require macOS with Xcode 26+ (Team ID «TEAM_ID»).',
+                '# Run bash mobile/macos/scripts/sign-app.sh on a Mac host (add --enable-network-ai to opt into BYOK AI).'] },
+    expect:'`spctl --assess` passes and `mobile/macos/dist/IndexEngine-9.1.0.1-macos-universal.dmg` is notarized and stapled.',
+    verify:'Test on a clean Mac account; Cmd+1..9 switches tabs and Cmd+Shift+E/V run CSV export and chain verify.',
+    fail:'Add `--sign-only` to sign locally without waiting on Apple notarization.' }
   ]
 }
 ];

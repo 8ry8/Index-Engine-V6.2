@@ -1,0 +1,18 @@
+{
+  "appId": "org.efnai.indexengine",
+  "versionName": "9.1.0.1",
+  "versionCode": 90101,
+  "defaultLanguage": "en-US",
+  "title": "EFNAI Index Engine",
+  "shortDescription": "Offline-first legal & enterprise file namer, hash-chained ledger & exhibit kit.",
+  "fullDescription": "EFNAI Index Engine V9.1.0.1 is a privacy-first, offline-capable document naming, archival indexing, and evidentiary chain-of-custody workbench built for legal teams, compliance officers, and enterprise records managers.\n\n12-PART CANONICAL NOMENCLATURE (V9.1.0.1)\nEnforces the 12-part, 14-dot-field canonical naming standard (DATE.CASE.TYPE.TYPE2.TITLE.VER.PRIV.PRIV2.ORIGIN.ORIGIN2.AUTHOR.ID) with 166 governed master taxonomy codes plus an optional 28-code V8 Litigation & Discovery extension pack. Secondary slots (TYPE2, PRIV2, ORIGIN2) enforce explicit NA rules; duplicate tuples automatically disambiguate with Part2 (no hyphen); and titles exceeding 35 characters are preserved verbatim and routed to the Smart Review Queue rather than silently truncated.\n\nCRYPTOGRAPHIC CHAIN OF CUSTODY & RETENTION\nEvery committed record mints a monotonic 8-digit Archive ID (FILE00000001) backed by an append-only, SHA-256 hash-chained ledger, audit log, and 6-state retention lifecycle log (ACTIVE, ARCHIVED, UNDER_HOLD, REVIEW_FOR_RETENTION, VOIDED, REDACTED_MASTER) enforcing INV-RET-01 so records under Legal Hold cannot be voided.\n\nOFFLINE-FIRST & ZERO DATA COLLECTION\nAll hashing, naming, policy verification, archive search, anomaly detection, QR custody generation, and case-package ZIP bundling happen locally on your device. Source file bytes are hashed in memory and discarded immediately—never uploaded or stored in the ledger. Optional AI metadata assistance uses your own memory-only API key (never saved to disk) or local Ollama, and is triggered only when you tap Analyze.\n\nKEY CAPABILITIES\n• 9-Tab Unified Workbench: Dashboard, Constructor, Ingestion, Smart Review Queue, Archive Search, Cleanup & Governance, Case Packages, Master Ledger, and Settings.\n• Policy Tutor with live slot-by-slot compliance guidance.\n• 7 automated governance anomaly checks (exact hash duplicates, Part2 collision series, privilege understatement, taxonomy drift, missing hashes, legal holds, stale review items).\n• Case Package & Hearing Packet ZIP builder with MANIFEST.json SHA-256, CSV chronology, printable HTML packet with ISO QR code, and shell/PowerShell collectors.\n• Cross-platform export scripts (bash rename.sh, PowerShell rename.ps1, Windows rename.bat, undo-rename.sh), CSV, JSONL, and AES-256-GCM encrypted backups shared cleanly via Android's native share sheet.",
+  "category": "PRODUCTIVITY",
+  "contentRating": "Everyone",
+  "targetSdk": 36,
+  "minSdk": 24,
+  "contactWebsite": "https://github.com/8ry8/Index-Engine-V6.2",
+  "privacyPolicyUrl": "https://github.com/8ry8/Index-Engine-V6.2/blob/main/mobile/capacitor/android/play-store/data-safety-declaration.md",
+  "releaseNotes": {
+    "en-US": "EFNAI Index Engine V9.1.0.1 (Unified Release):\n• New 9-tab workspace: Dashboard, Search, Cleanup & Retention, Case Packages, Constructor, Ingestion, Queue, Ledger, Settings.\n• Native Android FileProvider export/share bridge for CSV, JSONL, ZIP case packages, encrypted backups, QR codes, and rename scripts.\n• 6-state hash-chained retention lifecycle with INV-RET-01 Legal Hold protection.\n• Optional V8 Litigation & Discovery 28-code taxonomy extension pack and tri-state Dark/Light/System theme."
+  }
+}

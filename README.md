@@ -1,59 +1,82 @@
-# Index Engine — EFNAI V9.1.0.1
+# Index Engine — EFNAI V9.1.0.1 (Unified Cross-Platform Suite)
 
-A browser-based legal-document nomenclature and local ledger tool. The current runnable application is the self-contained SPA at [`v9/index.html`](v9/index.html). The older root-level V6.2 page and `Index Engine V6.2 Code` are retained as historical artifacts; they are not the V9 policy or implementation.
+An offline-first enterprise & legal document nomenclature, cryptographic hash-chained ledger, retention governance, and evidentiary case-packaging suite targeting **Web/PWA, macOS, iOS App Store, Android Google Play Store, and Python CLI**.
 
-## Normative specification
+The canonical browser and mobile runtime is the single self-contained 9-tab SPA at [`v9/index.html`](v9/index.html), bundled byte-for-byte into the native macOS (`mobile/macos/`), iOS (`mobile/capacitor/ios/`), and Android (`mobile/capacitor/android/`) apps. The companion zero-dependency Python automation suite lives in [`python_tools/`](python_tools/) and shares the exact [`taxonomy/`](taxonomy/) JSON dictionaries and V2 SHA-256 hash-chain contract. Historical V6.2 files (`index.html`, `Index Engine V6.2  Code`) remain untouched for archival reference.
 
-The user-supplied Version 9.1.0.1 text is the master and supersedes older repository editions wherever they conflict. The accessible pasted text was reviewed; the body of section 13 (Addendum) and the PDF binary were not available in this checkout. No claim is made that those unseen materials were reviewed. See [`docs/SPEC-AUDIT.md`](docs/SPEC-AUDIT.md) for source limits, the current contract, conflicts, and unresolved policy questions.
+## Normative Specification (V9.1.0.1 Sections 00–13)
 
-The canonical order is:
+The **MASTER Enterprise File Namer V9.1.0.1 Documentation (Updated 19 Dec 2026, Sections 00–13 including Addendum)** is the authoritative specification and supersedes V6.0, V6.2, V7.0, and V8F wherever they conflict. Best-of-breed capabilities from V7.0 (Python batch/watcher/search automation) and V8F (`v8f.pplx.app`: Dashboard KPIs, Demo Matter, Policy Tutor, and 28 non-conflicting legal/discovery taxonomy codes) are integrated cleanly without altering the canonical V9.1.0.1 contract. See [`docs/SPEC-AUDIT.md`](docs/SPEC-AUDIT.md) (Rev 4) and [`docs/EFNAI-Feature-Comparison-Matrix.xlsx`](docs/EFNAI-Feature-Comparison-Matrix.xlsx).
+
+The canonical 12-part order is:
 
 ```text
 DATE, CASE, TYPE, TYPE2, TITLE, VER, PRIV, PRIV2, ORIGIN, ORIGIN2, AUTHOR, ID
 ```
 
-The filename representation has fourteen period-delimited fields because `DATE` is `YYYY.MM.DD`. `NA` is permitted only in `TYPE2`, `PRIV2`, and `ORIGIN2`. File extensions follow the archive ID and are not a nomenclature part. Mixed-case `CASE`, `TITLE`, and `AUTHOR` examples, eight-digit new `FILE` IDs, and version labels such as `FINAL`, `DRAFT`, `REV`, and `EXE` are supported. A title longer than 35 characters is preserved and sent to Smart Review Queue rather than silently truncated; duplicate disambiguation uses `Part2`, no hyphen.
+Because `DATE` is `YYYY.MM.DD`, 12 semantic parts occupy **14 period-delimited fields**. File extensions (`.pdf`, `.docx`, `.tar.gz`) follow `ID` and are external metadata.
 
-## Run the SPA
+- **`NA` scope:** permitted **only** in secondary slots (`TYPE2`, `PRIV2`, `ORIGIN2`).
+- **Title overflow (`INV-SRQ-02`):** `TITLE > 35` characters is preserved verbatim and routed to the Smart Review Queue — never silently truncated.
+- **Deduplication (`INV-DUP-01/02`):** exact non-ID tuple collisions append `Part2`, `Part3`, … with **no hyphen**, re-tested on every candidate.
+- **Archive IDs (`INV-ID-01`):** monotonic 8-digit `FILE00000001` IDs backed by a persistent high-water mark; legacy IDs are preserved verbatim during migration.
+- **Retention lifecycle (`INV-RET-01`):** 6 states (`ACTIVE`, `ARCHIVED`, `UNDER_HOLD`, `REVIEW_FOR_RETENTION`, `VOIDED`, `REDACTED_MASTER`) stored in a separate append-only hash chain so committed ledger rows are never mutated and `UNDER_HOLD -> VOIDED` is hard-blocked (`HOLD_LOCK`).
 
-No package install or build is required to use the app:
+## What Is Included
 
-1. Open `v9/index.html` in a current browser, or
-2. From the repository root, run `npm run serve` and open the printed local address.
+| Surface | Path | Key Capabilities |
+|---|---|---|
+| **Canonical 9-Tab SPA (Web/PWA)** | [`v9/index.html`](v9/index.html) | Dashboard + Demo Matter, Constructor + Policy Tutor, Batch/Cloud/`.eml` Ingestion, 5-provider AI (Gemini, Claude, OpenRouter, OpenAI, zero-cloud Ollama), Smart Review Queue, Faceted Search, 7-Category Cleanup & Retention Lifecycle, Pure-JS Case Package ZIP Builder, Master Ledger + ISO QR Chain-of-Custody (V1–V14), Settings + V8 Legal Pack (+28 codes), AES-256-GCM Backup, Dark/Light/System theme. |
+| **Taxonomy Dictionaries** | [`taxonomy/`](taxonomy/) | 7 master JSON dictionaries (166 codes) + `extensions_v8_legal.json` (28 codes) verified by `npm run check:taxonomy`. |
+| **macOS Universal App** | [`mobile/macos/`](mobile/macos/) | Native SwiftUI + WKWebView loopback shell (`arm64` + `x86_64`, macOS 13+), `Workspace` `Cmd+1..9` tab menu, `Cmd+Shift+E`/`V` export & chain verify, `PrivacyInfo.xcprivacy`, offline-by-default entitlements + opt-in `--enable-network-ai` signing flag. |
+| **iOS App Store App** | [`mobile/capacitor/ios/`](mobile/capacitor/ios/) | Capacitor 8 + SwiftPM (iOS 15+), native iOS Share Sheet export bridge, `PrivacyInfo.xcprivacy` (`CA92.1`, `C617.1`), App Store metadata, `ExportOptions.template.plist`, and Privacy Nutrition Label. |
+| **Android Google Play App** | [`mobile/capacitor/android/`](mobile/capacitor/android/) | Capacitor 8 (API 24–36), `MainActivity` `NativeExportBridge` (`window.EFNAINativeExport`) + `FileProvider` share sheet, ProGuard keep-rules, env-var release signing (`.aab`), Play Store listing & Data Safety declaration. |
+| **Python Automation Suite** | [`python_tools/`](python_tools/) | Zero-dependency stdlib CLI (`python3 -m python_tools`): policy, atomic hash-chained ledger, batch renamer + SHA-256 rollback, inbox watcher, `.eml` MIME & cloud folder intake, SQLite FTS5 search, 7-category anomalies, Case Package ZIP builder, `cron`/`launchd`/`systemd`/`schtasks` templates. |
+| **Terminal Command Engine** | [`tools/terminal-engine.html`](tools/terminal-engine.html) | Self-contained 12-protocol bash/zsh + PowerShell command generator (including Python batch/watcher/search/packages and Mac/iOS/Play Store release workflows). |
+| **Comparison Matrix** | [`docs/EFNAI-Feature-Comparison-Matrix.xlsx`](docs/EFNAI-Feature-Comparison-Matrix.xlsx) | 4-sheet styled workbook (60 features across V6/V6.2/V7/V8F/V9.1.0.1/Repo Before/Now, Version Lineage, Platform Store Readiness, 194-code Taxonomy Audit) + flat CSV. |
 
-The app's CSS and JavaScript are inline. It does not require a runtime Tailwind CDN, cloud database, or external service. IndexedDB is primary storage; a one-time additive migration and compatibility fallback support legacy localStorage. The optional Gemini key exists in memory for up to 30 minutes; it is not persisted. Local encrypted backup/restore is supported; cloud sync is not implemented.
+## Quick Start
 
-## Terminal command engine
+### 1. Run the SPA (no install required)
+Open `v9/index.html` directly in any modern browser, or serve locally:
 
-[`tools/terminal-engine.html`](tools/terminal-engine.html) is a separate self-contained HTML tool that generates exact copy-paste commands for bash/zsh and PowerShell. It has inline CSS/JavaScript and no runtime external assets or build requirement.
+```sh
+npm run serve
+```
 
-## Development and verification
+### 2. Run the Python CLI (stdlib-only, Python 3.11+)
+```sh
+python3 -m python_tools selftest
+python3 -m python_tools batch-rename ./inbox --ledger ./efnai-ledger.json --case DemoMatter2026
+python3 -m python_tools watch --inbox ./inbox --archive ./archive --ledger ./efnai-ledger.json --once
+python3 -m python_tools search --ledger ./efnai-ledger.json --cs DemoMatter2026
+python3 -m python_tools package --ledger ./efnai-ledger.json --matter DemoMatter2026 --out ./DemoMatter2026.zip
+```
 
-Requires Node.js 20.19 or newer for root development tooling (Node 22 is recommended); the Capacitor package requires Node.js 22 or newer. Install locked root dev dependencies and run the checks:
+### 3. Run All Development & CI Verification Gates
+Requires Node.js 22+ and Python 3.11+:
 
 ```sh
 npm ci
+npm --prefix mobile/capacitor ci
 npm run lint
 npm run check:build
+npm --prefix mobile/capacitor run android:sync
+npm --prefix mobile/capacitor run ios:sync
+npm --prefix mobile/capacitor test
 ```
 
-Optional maintenance-time CSS rebuilds (the released HTML remains runnable without these steps):
+Optional maintenance-time CSS rebuilds (both shipped HTML files already contain inlined Tailwind CSS):
 
 ```sh
 npm run build:spa
 npm run build:terminal
 ```
 
-`npm run lint` checks cross-platform version alignment and full-SHA workflow pins, validates both shipped HTML artifacts, and runs the Terminal Engine and V9 headless suites. `npm run check:build` rebuilds both self-contained HTML files and fails if the committed artifacts are stale. The tests use jsdom and fake IndexedDB; they are not substitutes for manual verification on each supported browser or device.
+## Documentation & Guides
 
-## Deployment and project plan
-
-- [`docs/GUIDE-SPA.md`](docs/GUIDE-SPA.md): static SPA deployment, Pages, HTTPS, security, and troubleshooting.
-- [`docs/GUIDE-ANDROID.md`](docs/GUIDE-ANDROID.md) and [`docs/GUIDE-IOS.md`](docs/GUIDE-IOS.md): Capacitor setup/build paths and documented Kotlin/Compose and SwiftUI alternatives.
-- [`docs/GUIDE-MACOS.md`](docs/GUIDE-MACOS.md): native macOS app — build, ad-hoc/Developer ID/notarized, and Mac App Store paths.
-- [`docs/GUIDE-RELEASE.md`](docs/GUIDE-RELEASE.md): versioned release, checksum, and provenance verification.
-- [`.github/workflows/pages.yml`](.github/workflows/pages.yml) and [`.github/workflows/lint.yml`](.github/workflows/lint.yml): pinned, validated Pages deployment and cross-platform CI.
-- [`docs/SESSION-PLAN.md`](docs/SESSION-PLAN.md): segregated delivery sessions and acceptance gates.
-- Session reports: [`docs/SESSION-4-REPORT.md`](docs/SESSION-4-REPORT.md), [`docs/SESSION-5-REPORT.md`](docs/SESSION-5-REPORT.md), [`docs/SESSION-6-REPORT.md`](docs/SESSION-6-REPORT.md), and [`docs/SESSION-7-REPORT.md`](docs/SESSION-7-REPORT.md).
-
-Sessions 5 and 6 deliver the Android/iOS project skeletons; their native build gates run in CI. Session 7 supplies the validated workflows and release process. Session 8 delivers the macOS application in `mobile/macos/`; Capacitor has no macOS platform, so it is a native SwiftUI + WKWebView Xcode project with zero package dependencies. This repository is not an authenticated multi-user system, WORM archive, legal hold service, or cloud-sync product; define identity, access controls, retention, residency, and backup ownership before organizational production use.
+- [`docs/SPEC-AUDIT.md`](docs/SPEC-AUDIT.md): Rev 4 normative V9.1.0.1 contract (Sections 00–13) and cross-version reconciliation.
+- [`docs/EFNAI-Feature-Comparison-Matrix.xlsx`](docs/EFNAI-Feature-Comparison-Matrix.xlsx) & [`docs/EFNAI-Feature-Comparison-Matrix.csv`](docs/EFNAI-Feature-Comparison-Matrix.csv): full feature, lineage, platform, and taxonomy comparison matrix.
+- [`docs/NEXT-STEPS-ROADMAP.md`](docs/NEXT-STEPS-ROADMAP.md): exact commands for macOS notarization, iOS App Store Connect, and Google Play Console release plus post-release priorities.
+- [`docs/GUIDE-SPA.md`](docs/GUIDE-SPA.md), [`docs/GUIDE-MACOS.md`](docs/GUIDE-MACOS.md), [`docs/GUIDE-IOS.md`](docs/GUIDE-IOS.md), [`docs/GUIDE-ANDROID.md`](docs/GUIDE-ANDROID.md), [`docs/GUIDE-RELEASE.md`](docs/GUIDE-RELEASE.md).
+- [`docs/SESSION-PLAN.md`](docs/SESSION-PLAN.md) & [`docs/SESSION-9-REPORT.md`](docs/SESSION-9-REPORT.md).

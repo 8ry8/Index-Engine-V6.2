@@ -354,17 +354,14 @@ The rendered PNGs are committed, so a clean clone never needs the rasterizer.
 | `no identity found` during signing | Developer ID certificate not in the login keychain | Install the certificate, then re-run `security find-identity -v -p codesigning` |
 | Notarization rejected the bundle | Missing hardened runtime or a disallowed entitlement | Sign via `scripts/sign-app.sh`, which sets `ENABLE_HARDENED_RUNTIME=YES`; review added entitlements |
 
-## 12. Verification status
+## 12. Session 9 Enhancements & Verification Status
 
-Verified in this Linux workspace: `npm run macos:check` (byte-identical bundle,
-identity, target, architecture, version, entitlements, icon sizes, sources) and
-`tools/check-version.mjs` alignment across Android, iOS, macOS, and the SPA.
+### Session 9 macOS Enhancements
+- **Native Menu Bar Integration (`IndexEngineApp.swift`, `BrowserModel.swift`, `BrowserController.swift`):** Adds `Workspace` menu shortcuts (`Cmd+1` through `Cmd+9` for all 9 SPA tabs) plus File menu commands **Export Ledger CSV…** (`Cmd+Shift+E`) and **Verify Hash Chain** (`Cmd+Shift+V`).
+- **Apple Privacy Manifest (`IndexEngine/PrivacyInfo.xcprivacy`):** Compiled into `Resources` (`NSPrivacyTracking = false`, `CA92.1`, `C617.1`).
+- **Offline-Default vs. Opt-In BYOK AI Entitlements:** Default signing continues to use offline-only `IndexEngine/IndexEngine.entitlements` (no `com.apple.security.network.client`). Operators who want signed BYOK AI network access can pass `--enable-network-ai` to `mobile/macos/scripts/sign-app.sh` (which switches to `IndexEngine/IndexEngine.online-ai.entitlements`).
 
-Verified in hosted CI on a `macos-26` runner: universal Release build, unsigned
-archive, `lipo` architecture check, Info.plist identity and minimum-system
-check, in-bundle SPA equality with `v9/index.html`, and ZIP packaging.
+### Verification Status
+Verified in this Linux workspace: `npm run macos:check` (byte-identical 9-tab V9.1.0.1 bundle, identity, target, universal `arm64+x86_64`, version `9.1.0.1`/`90101`, `PrivacyInfo.xcprivacy` in Resources, `Workspace` menus, offline default + opt-in online-AI entitlements, icon sizes, sources), `plistlib` XML validation, `bash -n` on all scripts, and `tools/check-version.mjs` alignment across Android, iOS, macOS, and the SPA.
 
-**Not verified anywhere yet:** launching the app on a physical Mac, the
-acceptance checklist in section 9, signed/notarized distribution, and Mac App
-Store submission. Those need a Mac and, for signed paths, your Apple
-credentials. See `docs/SESSION-8-REPORT.md`.
+**Not verified inside this Linux workspace:** launching the app on a physical Mac, Xcode compilation, Developer ID signing/notarization, and Mac App Store submission. Those require macOS with Xcode 26+ and your Apple Developer credentials. See `docs/SESSION-8-REPORT.md`, `docs/SESSION-9-REPORT.md`, and `docs/NEXT-STEPS-ROADMAP.md`.

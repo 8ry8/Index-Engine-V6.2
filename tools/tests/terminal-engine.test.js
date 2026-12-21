@@ -43,9 +43,9 @@ ok(doc.querySelectorAll('script[src],link[href],img[src],iframe[src]').length ==
    doc.querySelector('#tailwind-generated')?.textContent.length > 3000,
    'single-file artifact includes its styles and has no external runtime assets');
 
-// 2. nav rendered all 8 recipes
+// 2. nav rendered all 12 recipes
 const navBtns = doc.querySelectorAll('#recipeNav button[data-recipe]');
-ok(navBtns.length === 8, `recipe nav rendered 8 protocols (got ${navBtns.length})`);
+ok(navBtns.length === 12, `recipe nav rendered 12 protocols (got ${navBtns.length})`);
 
 // 3. header populated
 ok(doc.getElementById('recipeName').textContent === 'SPA → GitHub Pages',
@@ -119,6 +119,27 @@ ok(doc.getElementById('recipeName').textContent === 'Security Hardening', 'heade
 
 // 16. no unescaped user data injected as HTML
 ok(!doc.getElementById('stepHost').innerHTML.includes('<script'), 'no script injection in rendered output');
+
+// 17. all 12 protocols (including the 4 Session 9 Python & Store Release protocols) resolve every token in unix and win
+const expectedNew = ['py-batch', 'py-watch-cloud', 'py-search-pkg', 'store-release'];
+const navIds = [...doc.querySelectorAll('#recipeNav button[data-recipe]')].map(b => b.getAttribute('data-recipe'));
+ok(expectedNew.every(id => navIds.includes(id)), `all 4 new operational protocols present (${expectedNew.join(', ')})`);
+// restore NODE_MAJOR that test 13 intentionally cleared
+doc.querySelector('#recipeNav button[data-recipe="spa-pages"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+const restoreNode = doc.querySelector('#varHost input[data-var="NODE_MAJOR"]');
+restoreNode.value = '20';
+restoreNode.dispatchEvent(new window.Event('input', { bubbles: true }));
+const unresolvedAcrossAll = [];
+for (const shell of ['unix', 'win']) {
+  doc.querySelector(`.shell-btn[data-shell="${shell}"]`).dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  for (const id of navIds) {
+    doc.querySelector(`#recipeNav button[data-recipe="${id}"]`).dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    const cmds = [...doc.querySelectorAll('#stepHost pre.cmd code')].map(e => e.textContent).join('\n');
+    const left = cmds.match(/«[A-Z_]+»/g) || [];
+    if (left.length) unresolvedAcrossAll.push(`${id}/${shell}:${left.join(',')}`);
+  }
+}
+ok(unresolvedAcrossAll.length === 0, 'all 12 protocols resolve every parameter in unix and win' + (unresolvedAcrossAll.length ? ' → ' + unresolvedAcrossAll.join(' ; ') : ''));
 
 console.log('\n  TERMINAL COMMAND ENGINE — FUNCTIONAL TEST SUITE\n  ' + '─'.repeat(62));
 let fails = 0;

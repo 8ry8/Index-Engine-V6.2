@@ -10,7 +10,7 @@
 #   SIGN_IDENTITY     e.g. "Developer ID Application: Your Name (TEAMID12345)"
 #                     Run: security find-identity -v -p codesigning
 #
-# Notarization — provide ONE of:
+# Notarization (required unless --sign-only is passed) — provide ONE of:
 #   NOTARY_PROFILE    name of a stored credential, created once with:
 #                     xcrun notarytool store-credentials "index-engine" \
 #                       --apple-id you@example.com --team-id TEAMID12345 \
@@ -21,8 +21,10 @@
 #   NOTARY_PASSWORD   app-specific password (never your account password)
 #
 # Usage:
-#   bash mobile/macos/scripts/sign-app.sh            # sign, package, notarize, staple
-#   bash mobile/macos/scripts/sign-app.sh --sign-only
+#   bash mobile/macos/scripts/sign-app.sh                          # offline-only entitlements, sign + notarize
+#   bash mobile/macos/scripts/sign-app.sh --sign-only              # sign and verify locally, skip notarization
+#   bash mobile/macos/scripts/sign-app.sh --enable-network-ai      # opt-in BYOK AI outbound network entitlement
+#   bash mobile/macos/scripts/sign-app.sh --sign-only --enable-network-ai
 #
 set -euo pipefail
 
@@ -35,15 +37,45 @@ DIST="$MACOS_ROOT/dist"
 ENTITLEMENTS="$MACOS_ROOT/IndexEngine/IndexEngine.entitlements"
 VERSION="$(node -p "require('$REPO_ROOT/package.json').version")"
 
+SIGN_ONLY=0
+ENABLE_NETWORK_AI=0
+for arg in "$@"; do
+  case "$arg" in
+    --sign-only)
+      SIGN_ONLY=1
+      ;;
+    --enable-network-ai)
+      ENABLE_NETWORK_AI=1
+      ;;
+    -h|--help)
+      sed -n '2,28p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "error: unknown flag: $arg" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ "$ENABLE_NETWORK_AI" -eq 1 ]]; then
+  ENTITLEMENTS="$MACOS_ROOT/IndexEngine/IndexEngine.online-ai.entitlements"
+  if [[ ! -f "$ENTITLEMENTS" ]]; then
+    echo "error: opt-in entitlements file missing: $ENTITLEMENTS" >&2
+    exit 1
+  fi
+fi
+
 : "${SIGN_IDENTITY:?SIGN_IDENTITY is required, e.g. \"Developer ID Application: Your Name (TEAMID12345)\"}"
 : "${NOTARY_PROFILE:=}"
 : "${NOTARY_APPLE_ID:=}"
 : "${NOTARY_TEAM_ID:=}"
 : "${NOTARY_PASSWORD:=}"
 
-if [[ -z "$NOTARY_PROFILE" && ( -z "$NOTARY_APPLE_ID" || -z "$NOTARY_TEAM_ID" || -z "$NOTARY_PASSWORD" ) ]]; then
+if [[ "$SIGN_ONLY" -eq 0 && -z "$NOTARY_PROFILE" && ( -z "$NOTARY_APPLE_ID" || -z "$NOTARY_TEAM_ID" || -z "$NOTARY_PASSWORD" ) ]]; then
   echo "error: notarization credentials are missing." >&2
-  echo "       set NOTARY_PROFILE, or all of NOTARY_APPLE_ID, NOTARY_TEAM_ID, NOTARY_PASSWORD." >&2
+  echo "       set NOTARY_PROFILE, or all of NOTARY_APPLE_ID, NOTARY_TEAM_ID, NOTARY_PASSWORD," >&2
+  echo "       or pass --sign-only to skip notarization." >&2
   exit 1
 fi
 
@@ -65,14 +97,14 @@ echo "==> Building the universal Release bundle with hardened runtime"
 )
 
 # ── Sign ─────────────────────────────────────────────────────────────────
-echo "==> Signing with $SIGN_IDENTITY"
+echo "==> Signing with $SIGN_IDENTITY using $(basename "$ENTITLEMENTS")"
 codesign --force --timestamp --options runtime \
   --entitlements "$ENTITLEMENTS" \
   --sign "$SIGN_IDENTITY" \
   "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
-if [[ "${1:-}" == "--sign-only" ]]; then
+if [[ "$SIGN_ONLY" -eq 1 ]]; then
   echo "Signed only, as requested. Notarization was skipped."
   exit 0
 fi
