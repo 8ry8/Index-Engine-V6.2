@@ -29,9 +29,9 @@
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
-    "fake-indexeddb": "^6.2.8",
-    "html-validate": "11.21.1",
-    "jsdom": "^31.0.1",
+    "fake-indexeddb": "^6.2.9",
+    "html-validate": "11.29.0",
+    "jsdom": "^31.3.0",
     "jsqr": "1.4.0",
     "tailwindcss": "^4.3.3",
     "yaml": "2.9.1"
