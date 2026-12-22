@@ -78,7 +78,17 @@ assert.match(iosPrivacy, /CA92\.1/);
 assert.match(iosPrivacy, /C617\.1/);
 const swiftPackage = await fs.readFile(path.join(iosRoot, 'App/CapApp-SPM/Package.swift'), 'utf8');
 assert.match(swiftPackage, /\.iOS\(\.v15\)/);
-assert.match(swiftPackage, new RegExp(`exact: "${escapedCapVersion}"`));
+const localCapacitorPackage = /\.package\(name: "capacitor-ios", path: "symlinks\/capacitor-ios"\)/;
+const remoteCapacitorPackage = new RegExp(`\\.package\\(url: "https://github\\.com/ionic-team/capacitor-swift-pm\\.git", exact: "${escapedCapVersion}"\\)`);
+if (localCapacitorPackage.test(swiftPackage)) {
+  assert.match(swiftPackage, /\.product\(name: "Capacitor", package: "capacitor-ios"\)/);
+  const symlink = path.join(iosRoot, 'App/CapApp-SPM/symlinks/capacitor-ios');
+  const symlinkTarget = await fs.realpath(symlink);
+  const iosPackage = JSON.parse(await fs.readFile(path.join(symlinkTarget, 'package.json'), 'utf8'));
+  assert.equal(iosPackage.version, version, 'iOS local Capacitor package must match the pinned version');
+} else {
+  assert.match(swiftPackage, remoteCapacitorPackage);
+}
 const iosInfo = await fs.readFile(path.join(iosRoot, 'App/App/Info.plist'), 'utf8');
 assert.match(iosInfo, /<string>Index Engine<\/string>/);
 assert.doesNotMatch(iosInfo, /NSCameraUsageDescription|NSMicrophoneUsageDescription|NSLocationWhenInUseUsageDescription/);
