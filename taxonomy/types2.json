@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "9.1.0.1",
+  "slot": "TYPE2",
+  "allowNA": true,
+  "fallback": "NA",
+  "codes": {
+    "NA": "Not Applicable",
+    "EMAIL": "Email-based copy",
+    "SCAN": "Scanned copy",
+    "OCRD": "OCR-derived",
+    "SIGNED": "Signed version",
+    "UNSGN": "Unsigned version",
+    "ATTCH": "Attachment copy",
+    "EXHBT": "Exhibit version",
+    "DRAFT": "Draft version",
+    "FINAL": "Final version",
+    "PORTL": "Portal-originated",
+    "MOBL": "Mobile-captured",
+    "IMPRT": "Imported",
+    "CLN": "Clean copy",
+    "MARK": "Marked copy",
+    "COMP": "Compiled packet",
+    "SUMM": "Summary",
+    "FULL": "Full record",
+    "REDAC": "Redacted copy",
+    "META": "Metadata derivative"
+  }
+}

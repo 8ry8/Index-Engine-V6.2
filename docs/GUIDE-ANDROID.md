@@ -127,6 +127,16 @@ A native rewrite must reuse the golden cases in `tools/tests/v9-engine.test.js` 
 | No file picker / canceled picker commits a row | Intent/result handling regression | Test Android system document picker and cancellation separately; never treat cancellation as intake |
 | Google Play rejects target API | SDK target is below current policy | Keep Capacitor 8/API 36 and verify the live Play requirement immediately before submission |
 
-## 9. Verification status
+## 9. Session 9 Play Store Release Kit & Native Export Bridge
 
-`npm test` validates the Android project configuration, local asset synchronization, app ID/version, API 24/36 settings, wrapper files, and least-permission manifest. `npm audit` is clean for the locked mobile dependencies. A full Gradle/APK build requires JDK 21 and the Android SDK; those tools are not installed in this Linux workspace. Session 7's Android CI job builds the APK on a hosted Android runner. Do not interpret the configuration test as a claim that a signed release APK has been produced.
+- **Native FileProvider Export Bridge (`MainActivity.java`):** Registers `window.EFNAINativeExport.exportBase64(filename, base64, mimeType)` so every SPA export (CSV ledger, JSONL, Case Package ZIP, ISO QR SVG/PNG, PowerShell/bash/batch rename scripts, AES-256-GCM backups) writes strictly to private `cache/shared/` (pruned after 1 hour) and launches Android's `ACTION_SEND` chooser via `org.efnai.indexengine.fileprovider`. `proguard-rules.pro` explicitly preserves `MainActivity$NativeExportBridge` and `@JavascriptInterface` methods.
+- **Environment-Variable Release Signing (`app/build.gradle`):** Export `EFNAI_KEYSTORE_PATH`, `EFNAI_KEYSTORE_PASSWORD`, `EFNAI_KEY_ALIAS`, and `EFNAI_KEY_PASSWORD` and run:
+  ```sh
+  bash mobile/capacitor/android/play-store/build-signed-aab.sh
+  ```
+  (Pass `--unsigned-check` to test the `.aab` pipeline without a keystore.)
+- **Play Console Metadata & Data Safety:** Ready-to-use templates live at `mobile/capacitor/android/play-store/store-listing.json` and `mobile/capacitor/android/play-store/data-safety-declaration.md`.
+
+## 10. Verification status
+
+`npm test` (inside `mobile/capacitor/`) validates the Android project configuration, local V9.1.0.1 asset synchronization, dynamic Capacitor version alignment, app ID/version (`9.1.0.1` / `90101`), API 24/36 settings, `MainActivity` `EFNAINativeExport` bridge, ProGuard keep-rules, wrapper SHA-256 digests, Play Store kit files, and least-permission manifest. `npm audit` is clean for the locked mobile dependencies. A full Gradle/APK/AAB build requires JDK 21 and the Android SDK; those tools are not installed in this Linux workspace. Session 7's Android CI job builds the APK on a hosted Android runner; signed `.aab` compilation requires your upload keystore credentials.

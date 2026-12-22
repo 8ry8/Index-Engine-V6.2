@@ -71,4 +71,7 @@ let shellLog = Logger(subsystem: "org.efnai.indexengine", category: "shell")
 
 extension Notification.Name {
     static let indexEngineReloadPage = Notification.Name("org.efnai.indexengine.reloadPage")
+    static let indexEngineSelectTab = Notification.Name("org.efnai.indexengine.selectTab")
+    static let indexEngineExportCsv = Notification.Name("org.efnai.indexengine.exportCsv")
+    static let indexEngineVerifyChain = Notification.Name("org.efnai.indexengine.verifyChain")
 }

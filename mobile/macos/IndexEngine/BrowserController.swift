@@ -34,28 +34,70 @@ final class BrowserController: NSObject {
     private let model: BrowserModel
     private let server = LocalAssetServer.shared
     private var downloadHandlers: [ObjectIdentifier: DownloadHandler] = [:]
-    private var reloadObserver: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
     private var attemptedOrigin: String?
     private weak var webView: WKWebView?
+
+    private static let allowedTabSlugs: Set<String> = [
+        "dashboard", "constructor", "ingest", "queue", "search",
+        "cleanup", "packages", "ledger", "settings"
+    ]
 
     init(model: BrowserModel) {
         self.model = model
         super.init()
-        reloadObserver = NotificationCenter.default.addObserver(
-            forName: .indexEngineReloadPage,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.reloadPage()
-        }
+        let nc = NotificationCenter.default
+        observers = [
+            nc.addObserver(forName: .indexEngineReloadPage, object: nil, queue: .main) { [weak self] _ in
+                self?.reloadPage()
+            },
+            nc.addObserver(forName: .indexEngineSelectTab, object: nil, queue: .main) { [weak self] note in
+                guard let tab = note.userInfo?["tab"] as? String else { return }
+                self?.selectTab(tab)
+            },
+            nc.addObserver(forName: .indexEngineExportCsv, object: nil, queue: .main) { [weak self] _ in
+                self?.triggerExportCsv()
+            },
+            nc.addObserver(forName: .indexEngineVerifyChain, object: nil, queue: .main) { [weak self] _ in
+                self?.triggerVerifyChain()
+            }
+        ]
     }
 
     func invalidate() {
-        if let reloadObserver = reloadObserver {
-            NotificationCenter.default.removeObserver(reloadObserver)
+        let nc = NotificationCenter.default
+        for observer in observers {
+            nc.removeObserver(observer)
         }
-        reloadObserver = nil
+        observers.removeAll()
         webView = nil
+    }
+
+    private func selectTab(_ slug: String) {
+        guard Self.allowedTabSlugs.contains(slug), let webView = webView else { return }
+        webView.evaluateJavaScript("window.IndexEngine && window.IndexEngine.switchTab('\(slug)')") { _, error in
+            if let error = error {
+                shellLog.error("selectTab(\(slug, privacy: .public)) failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    private func triggerExportCsv() {
+        guard let webView = webView else { return }
+        webView.evaluateJavaScript("document.getElementById('btnCSV')?.click()") { _, error in
+            if let error = error {
+                shellLog.error("triggerExportCsv failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    private func triggerVerifyChain() {
+        guard let webView = webView else { return }
+        webView.evaluateJavaScript("window.IndexEngine && window.IndexEngine.switchTab('ledger'); document.getElementById('btnVerify')?.click()") { _, error in
+            if let error = error {
+                shellLog.error("triggerVerifyChain failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 
     // MARK: - Setup

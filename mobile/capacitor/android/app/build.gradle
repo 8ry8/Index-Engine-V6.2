@@ -16,10 +16,32 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing is driven by environment variables so no secret ever enters git.
+    // Set EFNAI_KEYSTORE_PATH, EFNAI_KEYSTORE_PASSWORD, EFNAI_KEY_ALIAS and EFNAI_KEY_PASSWORD
+    // (see play-store/build-signed-aab.sh). Without them the release bundle is produced unsigned.
+    def efnaiKeystorePath = System.getenv('EFNAI_KEYSTORE_PATH')
+    def efnaiSigningReady = efnaiKeystorePath != null && !efnaiKeystorePath.isEmpty() &&
+            System.getenv('EFNAI_KEYSTORE_PASSWORD') != null &&
+            System.getenv('EFNAI_KEY_ALIAS') != null &&
+            System.getenv('EFNAI_KEY_PASSWORD') != null
+    signingConfigs {
+        if (efnaiSigningReady) {
+            release {
+                storeFile file(efnaiKeystorePath)
+                storePassword System.getenv('EFNAI_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('EFNAI_KEY_ALIAS')
+                keyPassword System.getenv('EFNAI_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled false // keep-rules for the export bridge are in proguard-rules.pro if you enable R8
+            shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (efnaiSigningReady) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

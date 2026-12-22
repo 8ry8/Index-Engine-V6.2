@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "9.1.0.1",
+  "slot": "ORIGIN2",
+  "allowNA": true,
+  "fallback": "NA",
+  "codes": {
+    "NA": "Not Applicable",
+    "HFGD": "Homes for Good",
+    "UMBR": "Umbrella Properties",
+    "VILL": "Village Inn",
+    "SSAG": "Social Security Administration",
+    "DHHS": "Department of Health / Human Services",
+    "PHLT": "PeaceHealth",
+    "PCSR": "PacificSource",
+    "EWEB": "EWEB",
+    "HNTC": "Hunter Communications",
+    "STRK": "Starlink",
+    "RVLT": "Revolut",
+    "VRZN": "Verizon",
+    "WLMT": "Walmart",
+    "OPRY": "Optery",
+    "GMAL": "Gmail",
+    "GDRV": "Google Drive",
+    "MSFT": "Microsoft / OneDrive / Outlook",
+    "GTHB": "GitHub",
+    "JUSA": "JustAnswer",
+    "LNCR": "Lane County records/court",
+    "INAG": "Indiana Attorney General",
+    "AMAZ": "Amazon",
+    "GPAY": "Google billing/payments",
+    "IFTT": "IFTTT"
+  }
+}

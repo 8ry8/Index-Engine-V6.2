@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "9.1.0.1",
+  "slot": "PRIV2",
+  "allowNA": true,
+  "fallback": "NA",
+  "codes": {
+    "NA": "Not Applicable",
+    "PII": "Personally identifiable information",
+    "FIN": "Financial information",
+    "HLTH": "Health information",
+    "SSN": "Social Security number present",
+    "PASS": "Passport data present",
+    "ADDR": "Address-heavy document",
+    "SIG": "Signature present",
+    "MINR": "Minor-related",
+    "DISC": "Disability-related",
+    "BENF": "Benefits-related",
+    "LITG": "Litigation-sensitive",
+    "TENN": "Tenant-sensitive",
+    "VCHR": "Voucher-sensitive",
+    "TAX": "Tax-detail marker",
+    "BKNG": "Banking-detail marker",
+    "AUTH": "Authentication or credential material",
+    "ENCD": "Encrypted",
+    "HOLD": "Legal hold",
+    "RETN": "Retention lock",
+    "SHAR": "Internal share only"
+  }
+}

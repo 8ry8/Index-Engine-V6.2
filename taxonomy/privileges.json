@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "9.1.0.1",
+  "slot": "PRIV",
+  "allowNA": false,
+  "fallback": "CONF",
+  "codes": {
+    "PUBL": "Public",
+    "CONF": "Confidential",
+    "PRIV": "Privileged",
+    "SECR": "Highly restricted",
+    "ATTY": "Attorney-client privileged",
+    "WORK": "Work product",
+    "SEAL": "Sealed",
+    "PERS": "Personal/private",
+    "HIPA": "HIPAA-sensitive",
+    "MEDI": "Medical confidential",
+    "BANK": "Banking confidential",
+    "TAXA": "Tax-sensitive",
+    "IMMI": "Immigration-sensitive",
+    "FOID": "Federal ID sensitive",
+    "GVSD": "Government-sensitive",
+    "FRSD": "Fraud-sensitive",
+    "RESD": "Residential sensitive",
+    "EMPV": "Employment sensitive",
+    "DPRT": "Data protection sensitive",
+    "NDFR": "NDA-covered",
+    "RDCT": "Redacted-controlled",
+    "ARCH": "Archive-controlled",
+    "VOID": "Voided/superseded",
+    "ESTA": "Estate-sensitive"
+  }
+}

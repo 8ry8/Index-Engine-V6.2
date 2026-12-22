@@ -19,3 +19,14 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# ── Index Engine V9.1.0.1 native export bridge (window.EFNAINativeExport) ──
+# R8 must not rename or remove the JavaScript-visible bridge, or release builds
+# would silently lose Android export/share support.
+-keepattributes JavascriptInterface
+-keep class org.efnai.indexengine.MainActivity$NativeExportBridge { *; }
+-keepclassmembers class org.efnai.indexengine.MainActivity$NativeExportBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

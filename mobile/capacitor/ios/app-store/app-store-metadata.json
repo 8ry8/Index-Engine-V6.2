@@ -1,0 +1,22 @@
+{
+  "bundleId": "org.efnai.indexengine",
+  "version": "9.1.0.1",
+  "build": "90101",
+  "sku": "ORG-EFNAI-INDEXENGINE-IOS",
+  "primaryLocale": "en-US",
+  "name": "EFNAI Index Engine",
+  "subtitle": "Offline Legal File Namer",
+  "primaryCategory": "Productivity",
+  "secondaryCategory": "Business",
+  "ageRating": "4+",
+  "keywords": "legal,archive,nomenclature,file namer,chain of custody,sha256,exhibits,compliance,records,offline",
+  "promotionalText": "12-part V9.1.0.1 canonical file naming, hash-chained audit & retention ledgers, QR custody proofs, and hearing exhibit ZIP packets — 100% offline-first.",
+  "description": "EFNAI Index Engine V9.1.0.1 is a local-first enterprise document naming, archival indexing, and evidentiary chain-of-custody workbench.\n\n• 12-Part Canonical Nomenclature: Enforce DATE.CASE.TYPE.TYPE2.TITLE.VER.PRIV.PRIV2.ORIGIN.ORIGIN2.AUTHOR.ID across 166 governed master taxonomy codes plus an optional 28-code V8 Litigation & Discovery extension pack.\n• Non-Destructive Review Queue: Ambiguous dates, low-confidence extractions, and titles over 35 characters are preserved verbatim and routed to the Smart Review Queue rather than silently truncated.\n• Cryptographic Integrity: Append-only SHA-256 hash-chained Master Ledger, Audit Log, and 6-state Retention Lifecycle Log with INV-RET-01 Legal Hold lock.\n• 9-Tab Unified Workbench: Dashboard KPIs, Policy Tutor Constructor, Batch Ingestion, Smart Review Queue, Faceted Search, Policy Cleanup & Anomalies, Case Package ZIP Builder, Master Ledger, and Settings.\n• Privacy by Design: Zero telemetry, zero analytics, and zero developer servers. Source file bytes are hashed locally and dropped immediately. Exports share natively through the iOS Share Sheet.",
+  "whatsNew": "Unified V9.1.0.1 Release:\n• 9-tab workspace with Dashboard, Faceted Search, Governance Cleanup, and Case Package ZIP Builder.\n• 6-state hash-chained Retention Lifecycle enforcing INV-RET-01 Legal Hold protection.\n• ISO QR Chain-of-Custody generator, V8 Legal Extension Pack (+28 codes), and Dark/Light/System themes.\n• Apple PrivacyInfo.xcprivacy manifest included.",
+  "supportUrl": "https://github.com/8ry8/Index-Engine-V6.2",
+  "privacyPolicyUrl": "https://github.com/8ry8/Index-Engine-V6.2/blob/main/mobile/capacitor/ios/app-store/privacy-nutrition-label.md",
+  "encryption": {
+    "ITSAppUsesNonExemptEncryption": false,
+    "note": "Uses standard WebCrypto AES-GCM/PBKDF2 strictly for optional local user-password backup encryption and standard Apple OS TLS for optional BYOK API calls (exempt under EAR 5D002 / Apple standard encryption rules)."
+  }
+}

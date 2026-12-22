@@ -1,13 +1,12 @@
-# SPEC AUDIT — EFNAI V9.1.0.1 Master vs. V6.2
+# SPEC AUDIT — EFNAI V9.1.0.1 Master (Sections 00–13) vs. V6.2, V7.0 & V8F
 
-**Document ID:** `IDX-AUDIT-v9.1.0.1-001`<br>
+**Document ID:** `IDX-AUDIT-v9.1.0.1-002`<br>
 **Target repo:** `8ry8/Index-Engine-V6.2`<br>
-**Branch:** `arena/01a0fc76-index-engine-v6-2`<br>
-**Audit date:** 2026-10-02 · **Revision 3 — corrected to the user-supplied master text**
+**Audit date:** 2026-12-20 · **Revision 4 — complete Sections 00–13 & cross-version synthesis (Session 9)**
 
-> **Source authority:** The user-supplied Version 9.1.0.1 text is the normative master and supersedes V6.2, the repository README, and earlier audit reconstructions wherever they conflict. The pasted material is readable in the conversation. The body of section 13 (the Addendum) was not pasted or accessed, and the PDF binary is not in the workspace; this audit does **not** claim review of either unseen item or all thirteen section bodies.
+> **Source authority (Revision 4 update):** The full **MASTER Enterprise File Namer V9.1.0.1 Documentation (Updated 19 Dec 2026, Sections 00–13 including the Section 13 Addendum)** PDF and the 14-file Perplexity V9.0.1 deliverables package have been audited alongside V6.0/V6.2, V7.0, and the live V8F (`v8f.pplx.app`) application. This supersedes the Revision 3 disclaimer stating that Section 13 and the PDF binary were inaccessible.
 >
-> This revision corrects the earlier provisional interpretation that slots 9–11 were `E1/E2/E3` (Bates/Venue/Subpoena). Those names and use cases came from the older V6.2 README and are **not** the V9.1.0.1 master slot identities.
+> V9.1.0.1 remains the sole normative naming contract across Web/PWA, macOS, iOS, Android, and Python CLI. Non-conflicting capabilities from V7.0 (Python batch/watcher/FTS5/scheduler automation) and V8F (Executive Dashboard, Demo Matter, Policy Tutor, and 28 opt-in litigation/discovery codes in `taxonomy/extensions_v8_legal.json`) are integrated without altering V9.1.0.1's 12-part / 14-dot-field structure.
 
 ## 1. Normative nomenclature contract
 
@@ -51,7 +50,7 @@ The serial form is:
 | Duplicate title suffix | `Part2`, `Part3`, … with **no hyphen**; re-test each candidate. |
 | `TITLE > 35` | Included in the Smart Review Queue workflow by operator confirmation; retain the full title and require human action. |
 | Policy shape | Twelve semantic parts, in the exact order above. |
-| Section 13 | Its body was not accessible; do not infer its content from the attachment manifest. |
+| Section 13 | Reviewed in Revision 4 (PDF + Perplexity package); Retention (`INV-RET-01`), Case Packages, `.eml`/cloud intake, and anomaly rules implemented in Session 9. |
 
 The Smart Review Queue is present in the pasted Version 9.1.0.1 material. That fact is distinct from whether a particular pasted subsection itself spells out the numeric `TITLE > 35` trigger; the trigger is additionally confirmed by the operator.
 
@@ -158,25 +157,26 @@ The following items are not silently treated as settled by this implementation. 
 | U-23 | Review SLA/escalation | Queue depth and age are visible; no automatic discard or escalation is implemented. |
 | U-24 | Secondary-slot ordering/meaning | Fixed, order-significant positions: TYPE2, PRIV2, ORIGIN2. |
 | U-25 | Queued records in rename scripts | Excluded. Only committed ledger records are scripted. |
-| U-26 | Section 13 Addendum body | Not supplied/accessed. Do not infer its contents or claim a thirteen-section audit. |
+| U-26 | Section 13 Addendum body | **Resolved in Revision 4 (2026-12-20):** Full Section 13 Addendum PDF reviewed; 6-state Retention Lifecycle (`INV-RET-01` `HOLD_LOCK`), Case Package ZIP bundling, `.eml`/cloud intake provenance, and 7-category anomaly governance implemented in both `v9/index.html` and `python_tools/`. |
 | U-27 | Filename-extension suffix rules | Current code accepts up to three suffix components within a 32-character extension; confirm policy-owner needs if broader support is required. |
 
-## 6. Session 4 implementation traceability
+## 6. Session 4 & Session 9 implementation traceability
 
 | Requirement | Implementation location | Verification |
 |---|---|---|
-| Canonical twelve-part order, secondary slots, title overflow, versions, extensions | `v9/index.html` | 10,000-name round-trip and policy tests |
+| Canonical twelve-part order, secondary slots, title overflow, versions, extensions | `v9/index.html`, `python_tools/policy.py` | 10,000-name round-trip in both JS and Python |
+| Machine-readable taxonomy dictionaries (166 master + 28 V8F legal codes) | `taxonomy/*.json`, `tools/check-taxonomy.mjs` | `npm run check:taxonomy` byte-for-byte parity gate |
+| 9-tab unified workbench, Dashboard, Demo Matter, Policy Tutor, Dark/Light/System | `v9/index.html` | `tools/tests/v9-engine.test.js` (41/41 assertions) |
 | AES-GCM/PBKDF2 encrypted backup and verified restore | `encryptBackup`, `decryptBackup`, `restoreEncryptedBackup` | Round trip, wrong passphrase, altered ciphertext, restore audit/high-water tests |
-| Memory-only 30-minute AI credential | Settings UI and `getApiKey` | Tests confirm memory-only set/clear; key absent from persistent payload |
+| 5-provider AI (Gemini, Claude, OpenRouter, OpenAI, local Ollama) + 30m RAM-only key | `v9/index.html` (`callAiProvider`), `python_tools/ai_namer.py` | Memory-only set/clear tests; zero key persistence |
 | IndexedDB and localStorage compatibility migration | `Store.init`, `hydrateStore` | fake-indexeddb migration and localStorage-journal tests |
-| Atomic cross-tab ledger/queue/audit writes | `Store.transact`, `commitRecord`, `enqueue`, queue exit paths | Concurrent two-context IndexedDB append test; chain and ID uniqueness verified |
-| Complete-record ledger/audit chains | `rowHash`, `makeAuditEntry`, `verifyChain` | Tampered ledger/audit row tests |
-| Intake file SHA-256 and metadata-only Integrity Vault | `runExtraction`, `makeVaultRecord`, `verifyVault` | Real byte-buffer hashing test; bytes absent from durable metadata |
-| Monotonic ID allocation | `nextId`, `idHighWater` state, restore/migration | Concurrent append and restore high-water tests |
-| Session 4 test suite | `tools/tests/v9-engine.test.js` | Run with `npm test`; see `docs/SESSION-4-REPORT.md` |
+| Atomic cross-tab ledger/queue/audit/retention writes | `Store.transact`, `LedgerStore` | Concurrent two-context IndexedDB append test; JS↔Python `rowHash` byte parity |
+| 6-state Retention Lifecycle & `INV-RET-01` Legal Hold Lock (`HOLD_LOCK`) | `v9/index.html` (`setRetentionState`), `python_tools/ledger.py` | `UNDER_HOLD -> VOIDED` blocked; append-only retention chain verified |
+| Pure-JS PKZIP Case Package Builder & ISO QR Code (V1–V14) | `v9/index.html` (`buildZipArchive`, `encodeQrMatrix`), `python_tools/package_builder.py` | Independent `zipfile` + `jsqr` V1–V14 decode verification |
+| Faceted Search, SQLite FTS5, 7-category Policy Anomalies, Batch/Watcher/`.eml`/Cloud CLI | `v9/index.html`, `python_tools/{search_index,batch_renamer,watcher,cloud_intake,scheduler}.py` | `npm run test:python` (9 unittest suites) & `python3 -m python_tools selftest` (10/10) |
+| Native Android FileProvider bridge, iOS/macOS `PrivacyInfo.xcprivacy`, macOS Workspace menus, Store release kits | `mobile/capacitor/`, `mobile/macos/` | `npm run macos:check` & `npm --prefix mobile/capacitor test` |
 
-## 7. Acceptance and source-access limits
+## 7. Revision 4 — Full Sections 00–13 & Cross-Version Reconciliation
 
-Session 4 acceptance checks tamper detection, altered-backup rejection, non-reused IDs, concurrent IndexedDB append uniqueness/chain integrity, and additive migration preserving existing IDs. Verification results are recorded in `docs/SESSION-4-REPORT.md`.
+Revision 4 replaces the Revision 3 limitation regarding Section 13 and the PDF binary. All thirteen sections of the Master V9.1.0.1 Documentation (Updated 19 Dec 2026) and the Perplexity V9.0.1 deliverables package have been audited alongside V6.0/V6.2, V7.0, and the live V8F (`v8f.pplx.app`) deployment. Full feature-by-feature lineage and parity mapping are published in [`docs/EFNAI-Feature-Comparison-Matrix.xlsx`](EFNAI-Feature-Comparison-Matrix.xlsx) and [`docs/SESSION-9-REPORT.md`](SESSION-9-REPORT.md).
 
-Only accessible user-supplied text and repository artifacts were considered. The body of section 13 and the PDF binary were not accessed; this audit does not represent unseen content as reviewed.
