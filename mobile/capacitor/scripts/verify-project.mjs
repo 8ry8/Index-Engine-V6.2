@@ -78,7 +78,14 @@ assert.match(iosPrivacy, /CA92\.1/);
 assert.match(iosPrivacy, /C617\.1/);
 const swiftPackage = await fs.readFile(path.join(iosRoot, 'App/CapApp-SPM/Package.swift'), 'utf8');
 assert.match(swiftPackage, /\.iOS\(\.v15\)/);
-assert.match(swiftPackage, new RegExp(`exact: "${escapedCapVersion}"`));
+const localCapacitorPackage = /\.package\(name: "capacitor-ios", path: "symlinks\/capacitor-ios"\)/.test(swiftPackage);
+const exactRemoteCapacitorPackage = new RegExp(`\\.package\\(url: .*exact: "${escapedCapVersion}"\\)`).test(swiftPackage);
+assert.ok(localCapacitorPackage || exactRemoteCapacitorPackage, 'iOS Swift Package must pin the local or exact remote Capacitor package');
+if (localCapacitorPackage) {
+  const capacitorIOSPackage = JSON.parse(await fs.readFile(path.join(appRoot, 'node_modules/@capacitor/ios/package.json'), 'utf8'));
+  assert.equal(capacitorIOSPackage.version, version);
+  await fs.access(path.join(iosRoot, 'App/CapApp-SPM/symlinks/capacitor-ios/Package.swift'));
+}
 const iosInfo = await fs.readFile(path.join(iosRoot, 'App/App/Info.plist'), 'utf8');
 assert.match(iosInfo, /<string>Index Engine<\/string>/);
 assert.doesNotMatch(iosInfo, /NSCameraUsageDescription|NSMicrophoneUsageDescription|NSLocationWhenInUseUsageDescription/);
