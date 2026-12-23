@@ -1,0 +1,168 @@
+name: Store Release Builds (Android Play AAB & iOS App Store)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-builds-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-play-store:
+    name: Android Google Play Release AAB & Debug APK
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Android SDK tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Install Android API 36 platform and build tools
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Install locked Capacitor dependencies
+        working-directory: mobile/capacitor
+        run: npm ci
+      - name: Build Android Play Store Release AAB and Debug APK
+        env:
+          EFNAI_KEYSTORE_BASE64: ${{ secrets.EFNAI_KEYSTORE_BASE64 }}
+          EFNAI_KEYSTORE_PASSWORD: ${{ secrets.EFNAI_KEYSTORE_PASSWORD }}
+          EFNAI_KEY_ALIAS: ${{ secrets.EFNAI_KEY_ALIAS }}
+          EFNAI_KEY_PASSWORD: ${{ secrets.EFNAI_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          SIGNED="unsigned"
+          if [[ -n "${EFNAI_KEYSTORE_BASE64:-}" && -n "${EFNAI_KEYSTORE_PASSWORD:-}" && -n "${EFNAI_KEY_ALIAS:-}" && -n "${EFNAI_KEY_PASSWORD:-}" ]]; then
+            echo "$EFNAI_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/efnai-upload.keystore"
+            export EFNAI_KEYSTORE_PATH="$RUNNER_TEMP/efnai-upload.keystore"
+            bash mobile/capacitor/android/play-store/build-signed-aab.sh
+            SIGNED="signed"
+          else
+            bash mobile/capacitor/android/play-store/build-signed-aab.sh --unsigned-check
+          fi
+          npm --prefix mobile/capacitor run android:debug
+          mkdir -p dist/android-play-store
+          cp mobile/capacitor/android/app/build/outputs/bundle/release/app-release.aab dist/android-play-store/app-release.aab
+          cp mobile/capacitor/android/app/build/outputs/apk/debug/app-debug.apk dist/android-play-store/app-debug.apk
+          cp mobile/capacitor/android/play-store/store-listing.json dist/android-play-store/
+          cp mobile/capacitor/android/play-store/data-safety-declaration.md dist/android-play-store/
+          {
+            echo "EFNAI Index Engine V9.1.0.1 (versionCode 90101) — Android Play Store Build"
+            echo "Signing status: $SIGNED"
+            if [[ "$SIGNED" == "unsigned" ]]; then
+              echo "Note: Built unsigned because EFNAI_KEYSTORE_* repository secrets were not configured."
+              echo "Sign locally with your private upload keystore using jarsigner before Play Console upload."
+            fi
+          } > dist/android-play-store/PLAY-STORE-SIGNING-STATUS.txt
+          (
+            cd dist/android-play-store
+            sha256sum app-release.aab app-debug.apk store-listing.json data-safety-declaration.md PLAY-STORE-SIGNING-STATUS.txt > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/efnai-upload.keystore"
+      - name: Upload Android Play Store release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: index-engine-android-play-store-${{ github.sha }}
+          path: dist/android-play-store/
+          if-no-files-found: error
+          retention-days: 30
+
+  ios-app-store:
+    name: iOS App Store Release Archive & IPA
+    runs-on: macos-26
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Verify Xcode 26 or later is selected
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          XCODE_VERSION="$(xcodebuild -version | sed -n 's/^Xcode //p')"
+          XCODE_MAJOR="${XCODE_VERSION%%.*}"
+          test "$XCODE_MAJOR" -ge 26
+      - name: Install locked Capacitor dependencies
+        working-directory: mobile/capacitor
+        run: npm ci
+      - name: Build iOS App Store Release Archive (and signed IPA when secrets are configured)
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/ios-app-store
+          SIGNED="unsigned-xcarchive"
+          if [[ -n "${APPLE_CERTIFICATE_P12_BASE64:-}" && -n "${APPLE_CERTIFICATE_PASSWORD:-}" && -n "${APPLE_PROVISIONING_PROFILE_BASE64:-}" && -n "${APPLE_TEAM_ID:-}" ]]; then
+            KEYCHAIN="$RUNNER_TEMP/efnai-signing.keychain-db"
+            KEYCHAIN_PASS="efnai-ephemeral-$RANDOM-$RANDOM"
+            echo "$APPLE_CERTIFICATE_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            echo "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+            security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+            security list-keychain -d user -s "$KEYCHAIN"
+            mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+            cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/efnai-ci.mobileprovision"
+            bash mobile/capacitor/ios/app-store/build-app-store-ipa.sh
+            cp mobile/capacitor/ios/App/build/export/*.ipa dist/ios-app-store/
+            SIGNED="signed-ipa"
+          else
+            npm --prefix mobile/capacitor run ios:archive:unsigned
+          fi
+          ditto -c -k --sequesterRsrc --keepParent \
+            mobile/capacitor/ios/App/build/Index-Engine.xcarchive \
+            dist/ios-app-store/Index-Engine-iOS-9.1.0.1.xcarchive.zip
+          cp mobile/capacitor/ios/app-store/ExportOptions.template.plist dist/ios-app-store/
+          cp mobile/capacitor/ios/app-store/app-store-metadata.json dist/ios-app-store/
+          cp mobile/capacitor/ios/app-store/privacy-nutrition-label.md dist/ios-app-store/
+          cp mobile/capacitor/ios/app-store/build-app-store-ipa.sh dist/ios-app-store/
+          {
+            echo "EFNAI Index Engine V9.1.0.1 (build 90101) — iOS App Store Build"
+            echo "Signing status: $SIGNED"
+            if [[ "$SIGNED" == "unsigned-xcarchive" ]]; then
+              echo "Note: Built unsigned Release .xcarchive because APPLE_* signing secrets were not configured."
+              echo "Unzip and open Index-Engine.xcarchive in Xcode Organizer on your Mac (Distribute App -> App Store Connect),"
+              echo "or run APPLE_TEAM_ID=YOURTEAMID bash mobile/capacitor/ios/app-store/build-app-store-ipa.sh."
+            fi
+          } > dist/ios-app-store/APP-STORE-SIGNING-STATUS.txt
+          (
+            cd dist/ios-app-store
+            rm -f SHA256SUMS.txt
+            shasum -a 256 -- * > "$RUNNER_TEMP/ios-sha256sums.txt"
+            mv "$RUNNER_TEMP/ios-sha256sums.txt" SHA256SUMS.txt
+            shasum -a 256 -c SHA256SUMS.txt
+          )
+      - name: Clean up ephemeral Apple signing credentials
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/efnai-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/efnai-ci.mobileprovision"
+      - name: Upload iOS App Store release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: index-engine-ios-app-store-${{ github.sha }}
+          path: dist/ios-app-store/
+          if-no-files-found: error
+          retention-days: 30

@@ -69,7 +69,7 @@ for (const file of ['store-listing.json', 'data-safety-declaration.md', 'build-s
 const iosRoot = path.join(appRoot, 'ios');
 const iosProject = await fs.readFile(path.join(iosRoot, 'App/App.xcodeproj/project.pbxproj'), 'utf8');
 assert.match(iosProject, /PRODUCT_BUNDLE_IDENTIFIER = org\.efnai\.indexengine;/);
-assert.match(iosProject, /IPHONEOS_DEPLOYMENT_TARGET = 15\.0;/);
+assert.match(iosProject, /IPHONEOS_DEPLOYMENT_TARGET = 16\.0;/);
 assert.match(iosProject, /CURRENT_PROJECT_VERSION = 90101;/);
 assert.match(iosProject, /MARKETING_VERSION = 9\.1\.0\.1;/);
 assert.match(iosProject, /PrivacyInfo\.xcprivacy in Resources/);
@@ -77,8 +77,16 @@ const iosPrivacy = await fs.readFile(path.join(iosRoot, 'App/App/PrivacyInfo.xcp
 assert.match(iosPrivacy, /CA92\.1/);
 assert.match(iosPrivacy, /C617\.1/);
 const swiftPackage = await fs.readFile(path.join(iosRoot, 'App/CapApp-SPM/Package.swift'), 'utf8');
-assert.match(swiftPackage, /\.iOS\(\.v15\)/);
-assert.match(swiftPackage, new RegExp(`exact: "${escapedCapVersion}"`));
+assert.match(swiftPackage, /\.iOS\(\.v16\)/);
+const localCapacitorPackage = /\.package\(name: "capacitor-ios", path: "(?:symlinks\/capacitor-ios|\.\.\/\.\.\/\.\.\/node_modules\/@capacitor\/ios)"\)/;
+const remoteCapacitorPackage = new RegExp(`\\.package\\(url: "https://github\\.com/ionic-team/capacitor-swift-pm\\.git", exact: "${escapedCapVersion}"\\)`);
+if (localCapacitorPackage.test(swiftPackage)) {
+  assert.match(swiftPackage, /\.product\(name: "Capacitor", package: "capacitor-ios"\)/);
+  const capacitorIOSPackage = JSON.parse(await fs.readFile(path.join(appRoot, 'node_modules/@capacitor/ios/package.json'), 'utf8'));
+  assert.equal(capacitorIOSPackage.version, version, 'iOS local Capacitor package must match the pinned version');
+} else {
+  assert.match(swiftPackage, remoteCapacitorPackage);
+}
 const iosInfo = await fs.readFile(path.join(iosRoot, 'App/App/Info.plist'), 'utf8');
 assert.match(iosInfo, /<string>Index Engine<\/string>/);
 assert.doesNotMatch(iosInfo, /NSCameraUsageDescription|NSMicrophoneUsageDescription|NSLocationWhenInUseUsageDescription/);
