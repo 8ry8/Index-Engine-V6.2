@@ -2,7 +2,7 @@
 
 **Application:** EFNAI Index Engine (`org.efnai.indexengine`)  
 **Version:** `9.1.0.1` (`CURRENT_PROJECT_VERSION: 90101`)  
-**Deployment Target:** iOS 15.0+
+**Deployment Target:** iOS 16.0+
 
 ## 1. App Privacy Questionnaire Summary
 

@@ -1,6 +1,6 @@
 # iOS Delivery Guide — Index Engine V9.1.0.1
 
-**Session:** 6 · **Primary route:** Capacitor 8 + Swift Package Manager · **Project:** `mobile/capacitor/ios/`
+**Session:** 6 · **Primary route:** Capacitor 9 + Swift Package Manager · **Project:** `mobile/capacitor/ios/`
 
 This project wraps the canonical V9.1.0.1 single-file SPA in a native iOS app. It keeps one policy engine instead of creating a second, divergent implementation. The wrapper bundles local web assets; it has no remote development-server URL. The iOS project, app identity, version, icons, launch art, and build scripts are checked in.
 
@@ -13,15 +13,15 @@ This project wraps the canonical V9.1.0.1 single-file SPA in a native iOS app. I
 | **A — Capacitor WebView shell** | Native Xcode app with the canonical SPA bundled as local assets | **Implemented** in `mobile/capacitor/ios/`; this is the runnable route |
 | **B — Native SwiftUI app** | Native screens and storage that reuse V9 behavior and golden cases | Documented as an alternative architecture below; not a second production engine in this repository |
 
-Route A uses Capacitor 8.4.3 with Swift Package Manager. No CocoaPods install or `Podfile` is required. The generated SPM package pins the native Capacitor package at 8.4.3.
+Route A uses Capacitor 9 (9.2.0) with Swift Package Manager. No CocoaPods install or `Podfile` is required. The generated SPM package links the local Capacitor iOS package at 9.2.0.
 
 ## 2. Prerequisites
 
 - A Mac running a macOS version supported by Xcode.
-- **Xcode 26.0 or later** and its Xcode Command Line Tools. Capacitor 8 requires Xcode 26+.
-- Node.js 22 or later, as pinned by the mobile package's engine requirement.
+- **Xcode 26.0 or later** and its Xcode Command Line Tools. Capacitor 9 requires Xcode 26+.
+- Node.js 24 or later, as pinned by the mobile package's engine requirement.
 - An Apple ID for local simulator/device work. A paid Apple Developer Program team and signing assets are required for TestFlight/App Store distribution.
-- iOS 15 is the project's deployment target. Review current App Store Connect requirements before submission.
+- iOS 16.0 is the project's deployment target. Review current App Store Connect requirements before submission.
 
 Official references: [Capacitor environment setup](https://capacitorjs.com/docs/getting-started/environment-setup), [Capacitor iOS guide](https://capacitorjs.com/docs/ios), and [Capacitor 8 migration requirements](https://capacitorjs.com/docs/updating/8-0).
 
@@ -47,7 +47,7 @@ npm run ios:sync
 npm run ios:open
 ```
 
-`ios:sync` recopies `v9/index.html` and its PWA sidecars, then runs `cap sync ios`. The `www/` directory and copied `ios/App/App/public/` assets are generated and ignored; do not edit them by hand. `npm test` also verifies the current source-to-bundle copy, app/bundle identity, version `9.1.0.1` / build `90101`, iOS 15 target, pinned SPM dependency, and 1024×1024 app icon.
+`ios:sync` recopies `v9/index.html` and its PWA sidecars, then runs `cap sync ios`. The `www/` directory and copied `ios/App/App/public/` assets are generated and ignored; do not edit them by hand. `npm test` also verifies the current source-to-bundle copy, app/bundle identity, version `9.1.0.1` / build `90101`, iOS 16.0 target, pinned SPM dependency, and 1024×1024 app icon.
 
 In Xcode, select the **App** scheme and an available iPhone/iPad simulator, then press **Run**. To list available simulators from Terminal:
 

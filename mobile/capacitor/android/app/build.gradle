@@ -20,10 +20,13 @@ android {
     // Set EFNAI_KEYSTORE_PATH, EFNAI_KEYSTORE_PASSWORD, EFNAI_KEY_ALIAS and EFNAI_KEY_PASSWORD
     // (see play-store/build-signed-aab.sh). Without them the release bundle is produced unsigned.
     def efnaiKeystorePath = System.getenv('EFNAI_KEYSTORE_PATH')
+    def efnaiKeystorePass = System.getenv('EFNAI_KEYSTORE_PASSWORD')
+    def efnaiKeyAlias = System.getenv('EFNAI_KEY_ALIAS')
+    def efnaiKeyPass = System.getenv('EFNAI_KEY_PASSWORD')
     def efnaiSigningReady = efnaiKeystorePath != null && !efnaiKeystorePath.isEmpty() &&
-            System.getenv('EFNAI_KEYSTORE_PASSWORD') != null &&
-            System.getenv('EFNAI_KEY_ALIAS') != null &&
-            System.getenv('EFNAI_KEY_PASSWORD') != null
+            efnaiKeystorePass != null && !efnaiKeystorePass.isEmpty() &&
+            efnaiKeyAlias != null && !efnaiKeyAlias.isEmpty() &&
+            efnaiKeyPass != null && !efnaiKeyPass.isEmpty()
     signingConfigs {
         if (efnaiSigningReady) {
             release {
@@ -46,12 +49,6 @@ android {
     }
 }
 
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
-    }
-}
-
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
@@ -61,7 +58,6 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
 }
 
 apply from: 'capacitor.build.gradle'
