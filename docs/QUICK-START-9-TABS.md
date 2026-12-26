@@ -11,6 +11,8 @@ DATE.CASE.TYPE.TYPE2.TITLE.VER.PRIV.PRIV2.ORIGIN.ORIGIN2.AUTHOR.FILE########.ext
 Your actual file contents are never uploaded, saved to browser storage, or included in backups.
 
 > **Quick Navigation:** Press keys **`1`–`9`** in the browser (or **`Cmd+1`–`Cmd+9`** in the macOS app) to jump between tabs. Use **`Theme: Dark`** in the top bar to cycle Dark / Light / System mode, and click the amber **`SRQ`** badge anytime to jump to items waiting for review.
+>
+> **Interactive Welcome Tour & Tab Certification (`Tour 0/9`):** New users are guided hands-on through all 9 tabs with **offline voice narration and synchronized on-screen subtitles (CC)**. Every tour stop requires live user input (clicking controls, typing a custom nomenclature `TITLE`, or choosing dropdown codes), followed by an **End-of-Tab Interactive Capstone Lab** and a **12-question certification quiz requiring at least 85% (`11/12`)** to unlock full interactive access to each tab. Click **`Tour X/9`** in the top bar anytime to replay tours, labs, or quizzes.
 
 ---
 

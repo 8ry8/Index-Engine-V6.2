@@ -1,6 +1,6 @@
 /* Static-shell only. User documents, IndexedDB, queue exports and API responses are never cached. */
 'use strict';
-const CACHE = 'efnai-v9.1.0.1-shell-v2';
+const CACHE = 'efnai-v9.1.0.1-shell-v3';
 const SHELL = ['./index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', event => {

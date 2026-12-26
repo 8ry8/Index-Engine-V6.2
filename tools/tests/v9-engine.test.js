@@ -403,6 +403,7 @@ async function run() {
     }
 
     await featureChecks();
+    await welcomeTourChecks();
 
     await check('runtime boots without JavaScript errors', () => assert.deepEqual(runtimeErrors, []));
   } finally {
@@ -664,15 +665,282 @@ async function featureChecks() {
       assert.equal(await E.download('ledger.csv', 'x', 'text/csv'), 'web-download');
     });
 
-    await check('self-test (all invariants) passes after the Session 9 feature load', () => {
+    await check('self-test (all invariants) passes after the Session 9 and Welcome Tour feature load', () => {
       const result = E.runSelfTest();
-      assert.ok(result.total >= 30, 'expected the expanded self-test suite');
+      assert.ok(result.total >= 42, 'expected the 42-check expanded self-test suite');
       assert.equal(result.pass, result.total);
     });
   } finally {
     window.close();
   }
 }
+
+async function welcomeTourChecks() {
+  const dom = appWithSeed({}, new IDBFactory());
+  const { window } = dom;
+  const E = window.IndexEngine;
+  window.confirm = () => true;
+  const spoken = [];
+  let lastUtterance = null;
+  class MockUtterance {
+    constructor(text) {
+      this.text = text;
+      this.rate = 1;
+      this.lang = 'en-US';
+      this.voice = null;
+      this.onstart = null;
+      this.onboundary = null;
+      this.onend = null;
+      this.onerror = null;
+    }
+  }
+  window.SpeechSynthesisUtterance = MockUtterance;
+  window.speechSynthesis = {
+    speaking: false,
+    paused: false,
+    getVoices: () => [{ name: 'EFNAI English Guide', lang: 'en-US', voiceURI: 'efnai-en-us' }],
+    speak(utter) {
+      lastUtterance = utter;
+      this.speaking = true;
+      this.paused = false;
+      spoken.push({ text: utter.text, rate: utter.rate, voice: utter.voice && utter.voice.voiceURI });
+      if (typeof utter.onstart === 'function') utter.onstart();
+    },
+    cancel() {
+      this.speaking = false;
+      this.paused = false;
+    },
+    pause() { this.paused = true; },
+    resume() { this.paused = false; },
+  };
+
+  await E.ready;
+  const doc = window.document;
+  try {
+    await check('Welcome Tour initializes all 9 tabs as locked with 12-question quizzes and End-of-Tab Capstone Labs', () => {
+      assert.equal(E.Tour.PASS_THRESHOLD, 85);
+      assert.equal(E.Tour.TOUR_DATA.length, 9);
+      assert.deepEqual(Array.from(E.Tour.TOUR_DATA, t => t.id), ['dashboard','constructor','ingest','queue','search','cleanup','packages','ledger','settings']);
+      assert.equal(E.Tour.certifiedCount(), 0);
+      assert.equal(doc.getElementById('tourHeaderBadge').textContent, '0/9');
+      for (const meta of E.Tour.TOUR_DATA) {
+        assert.equal(E.Tour.isTabUnlocked(meta.id), false, meta.id + ' should start locked');
+        assert.ok(meta.stops.length >= 3, meta.id + ' stops');
+        assert.ok(meta.capstone && typeof meta.capstone.validate === 'function', meta.id + ' capstone');
+        assert.ok(meta.quiz.length >= 10 && meta.quiz.length <= 15, meta.id + ' quiz length');
+        assert.equal(meta.quiz.length, 12, meta.id + ' 12-question bank');
+        assert.ok(doc.querySelector('#view-' + meta.id + ' .tour-lock-overlay'), meta.id + ' lock overlay rendered');
+      }
+      assert.equal(E.Tour.canUseElement(doc.getElementById('btnPrefill')), false, 'uncertified tab control should be gated');
+    });
+
+    await check('Welcome Tour Center narrates with Web Speech audio, live word-boundary subtitles, and playback controls', () => {
+      doc.getElementById('btnOpenTour').click();
+      const welcomeDlg = doc.getElementById('tourWelcomeDialog');
+      assert.equal(welcomeDlg.hasAttribute('open'), true);
+      assert.ok(spoken.length >= 1, 'opening Welcome Center for the first time speaks intro');
+      const bar = doc.getElementById('tourSubtitleBar');
+      const subText = doc.getElementById('tourSubtitleText');
+      assert.equal(bar.classList.contains('hidden'), false);
+      assert.match(subText.textContent, /Welcome to EFNAI Index Engine/i);
+      assert.ok(doc.getElementById('tourWave').classList.contains('speaking'));
+      assert.ok(lastUtterance && typeof lastUtterance.onboundary === 'function');
+      lastUtterance.onboundary({ name: 'word', charIndex: 0 });
+      assert.ok(subText.querySelector('.tour-sub-word.active'), 'active spoken word highlighted in subtitles');
+      lastUtterance.onend();
+      assert.equal(subText.querySelector('.tour-sub-word.active'), null, 'word highlight clears on speech end');
+
+      const rateSelect = doc.getElementById('tourRateSelect');
+      rateSelect.value = '1.15';
+      rateSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+      doc.getElementById('btnTourSpeakIntro').click();
+      assert.equal(spoken.at(-1).rate, 1.15);
+
+      doc.getElementById('btnSubPause').click();
+      assert.equal(window.speechSynthesis.paused, true);
+      assert.equal(doc.getElementById('btnSubPause').textContent, '▶');
+      doc.getElementById('btnSubPause').click();
+      assert.equal(window.speechSynthesis.paused, false);
+
+      doc.getElementById('btnSubMute').click();
+      assert.equal(E.Tour.getState().prefs.voiceOn, false);
+      doc.getElementById('btnSubMute').click();
+      assert.equal(E.Tour.getState().prefs.voiceOn, true);
+      E.Tour.closeWelcome();
+    });
+
+    await check('guided stops require valid user input (click, custom title typing, extension input) and spotlight only the active control', async () => {
+      await E.Tour.startTabTour('constructor');
+      const nextBtn = doc.getElementById('btnTourNext');
+      const prefillBtn = doc.getElementById('btnPrefill');
+      const copyBtn = doc.getElementById('btnCopyName');
+      assert.equal(nextBtn.disabled, true, 'Stop 1 blocks advancing before clicking Load sample');
+      assert.equal(E.Tour.canUseElement(prefillBtn), true, 'spotlighted target is accessible');
+      assert.equal(E.Tour.canUseElement(copyBtn), false, 'non-spotlighted control on locked tab remains gated');
+
+      prefillBtn.click();
+      assert.equal(nextBtn.disabled, false, 'clicking Load sample unlocks Next Stop');
+      nextBtn.click();
+
+      // Stop 2: typing a custom TITLE (must reject keeping sample or >35 chars)
+      assert.equal(nextBtn.disabled, true);
+      const titleInput = doc.querySelector('#slotHost [data-slot="title"]');
+      assert.ok(titleInput.classList.contains('tour-spotlight'));
+      titleInput.value = 'AnnualIncomeReviewPacket';
+      titleInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+      assert.equal(nextBtn.disabled, true, 'keeping prefilled sample title does not pass Stop 2');
+      titleInput.value = 'L'.repeat(40);
+      titleInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+      assert.equal(nextBtn.disabled, true, 'over-35 title shows coaching feedback instead of advancing');
+      titleInput.value = 'HarborLeaseAuditPacket';
+      titleInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+      assert.equal(nextBtn.disabled, false, 'valid custom PascalCase title unlocks Next Stop');
+      nextBtn.click();
+
+      // Stop 3: file extension input
+      assert.equal(nextBtn.disabled, true);
+      const extInput = doc.getElementById('fileExtension');
+      extInput.value = '../bad';
+      extInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+      assert.equal(nextBtn.disabled, true);
+      extInput.value = 'docx';
+      extInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+      assert.equal(nextBtn.disabled, false);
+      nextBtn.click();
+
+      // Stop 4: click Copy name -> transitions button to End-of-Tab Lab
+      assert.equal(nextBtn.disabled, true);
+      assert.match(nextBtn.textContent, /End-of-Tab Lab/);
+      doc.getElementById('btnCopyName').click();
+      assert.equal(nextBtn.disabled, false);
+    });
+
+    await check('End-of-Tab Interactive Capstone Lab validates hands-on mastery across all 9 tabs before quiz launch', () => {
+      // Advance from final Constructor stop into the End-of-Tab Capstone Component
+      doc.getElementById('btnTourNext').click();
+      const capDlg = doc.getElementById('tourCapstoneDialog');
+      assert.equal(capDlg.hasAttribute('open'), true, 'End-of-Tab Capstone dialog opened');
+      const quizLaunchBtn = doc.getElementById('btnCapstoneStartQuiz');
+      const capInput = doc.getElementById('tourCapstoneInput');
+      assert.equal(quizLaunchBtn.disabled, true, 'quiz launch stays gated until Capstone Lab exercise is solved');
+
+      // Broken default value has primary TYPE = NA -> must fail validation
+      doc.getElementById('btnCapstoneCheck').click();
+      assert.equal(quizLaunchBtn.disabled, true);
+      assert.equal(E.Tour.isCapstoneDone('constructor'), false);
+
+      // Repair Slot 3 from NA to LEAS -> passes live parseName + taxonomy validation
+      capInput.value = '2026.07.15.HarborMatter.LEAS.SCAN.SignedLeasePacket.FINAL.CONF.TENN.HOUS.NA.BKing.FILE00000001';
+      doc.getElementById('btnCapstoneCheck').click();
+      assert.equal(E.Tour.isCapstoneDone('constructor'), true);
+      assert.equal(quizLaunchBtn.disabled, false);
+
+      // Verify all 9 tabs' Capstone validators reject invalid input and accept canonical answers
+      const validAnswers = {
+        dashboard: 'srq_jump',
+        constructor: '2026.07.15.HarborMatter.TRAN.SCAN.SignedLeasePacket.FINAL.CONF.TENN.HOUS.NA.BKing.FILE00000001',
+        ingest: 'commit_and_queue',
+        queue: 'MotionForProtectiveOrderStay',
+        search: '9f4c2a10',
+        cleanup: 'two_step',
+        packages: 'EXH-001',
+        ledger: 'FILE00000013',
+        settings: 'ARBT',
+      };
+      for (const meta of E.Tour.TOUR_DATA) {
+        assert.equal(meta.capstone.validate('').ok, false, meta.id + ' capstone rejects empty input');
+        assert.equal(meta.capstone.validate(validAnswers[meta.id]).ok, true, meta.id + ' capstone accepts valid solution');
+      }
+    });
+
+    await check('12-question certification quiz keeps tab locked below 85% (10/12 = 83%) and unlocks full tab at >=85% (11/12 = 92%) without polluting SHA-256 chains', async () => {
+      const ledgerBefore = JSON.stringify(E.getState().ledger);
+      const auditBefore = JSON.stringify(E.getState().audit);
+
+      // Launch Constructor 12-Q quiz straight from Capstone Lab
+      doc.getElementById('btnCapstoneStartQuiz').click();
+      const quizDlg = doc.getElementById('tourQuizDialog');
+      assert.equal(quizDlg.hasAttribute('open'), true);
+      assert.equal(E.Tour.getState().quiz.questions.length, 12);
+
+      // Attempt 1: answer 10 correct, 2 wrong -> 83% (< 85%) -> MUST STAY LOCKED
+      for (let i = 0; i < 12; i++) {
+        const q = E.Tour.getState().quiz.questions[i];
+        const pick = i < 10 ? q.correctIdx : (q.correctIdx + 1) % q.options.length;
+        doc.querySelector('[data-q-opt="' + pick + '"]').click();
+        doc.getElementById('btnQuizNextQ').click();
+      }
+      assert.equal(E.Tour.isTabUnlocked('constructor'), false, '83% (10/12) must not unlock tab');
+      assert.equal(E.Tour.getState().bestScores.constructor, 83);
+      assert.ok(doc.querySelector('#view-constructor .tour-lock-overlay'), 'lock overlay remains present after 83% attempt');
+      assert.ok(doc.getElementById('btnQuizRetry'), 'Retry button shown after sub-85% attempt');
+
+      // Attempt 2: click Retake Quiz (Shuffled) and answer 11/12 correct -> 92% (>= 85%) -> UNLOCKED!
+      doc.getElementById('btnQuizRetry').click();
+      for (let i = 0; i < 12; i++) {
+        const q = E.Tour.getState().quiz.questions[i];
+        const pick = i < 11 ? q.correctIdx : (q.correctIdx + 1) % q.options.length;
+        doc.querySelector('[data-q-opt="' + pick + '"]').click();
+        doc.getElementById('btnQuizNextQ').click();
+      }
+      assert.equal(E.Tour.isTabUnlocked('constructor'), true, '92% (11/12) unlocks tab');
+      assert.equal(E.Tour.certifiedCount(), 1);
+      assert.equal(doc.getElementById('tourHeaderBadge').textContent, '1/9');
+      assert.equal(doc.querySelector('#view-constructor .tour-lock-overlay'), null, 'lock overlay removed once certified');
+      assert.equal(E.Tour.canUseElement(doc.getElementById('btnPrefill')), true, 'all controls on certified tab are unlocked');
+      doc.getElementById('btnQuizUseTab').click();
+      assert.equal(quizDlg.hasAttribute('open'), false);
+
+      // Verify isolated persistence and zero mutation of cryptographic chains or backups
+      const savedTour = JSON.parse(window.localStorage.getItem(E.Tour.KEY));
+      assert.equal(savedTour.unlocked.constructor, true);
+      assert.equal(savedTour.capstonesDone.constructor, true);
+      assert.equal(JSON.stringify(E.getState().ledger), ledgerBefore);
+      assert.equal(JSON.stringify(E.getState().audit), auditBefore);
+      const backup = await E.backupPayload();
+      assert.equal(Object.hasOwn(backup, 'tour'), false);
+    });
+
+    await check('out-of-order Review Queue tour auto-seeds training data for dropdown/inline-input stops and resetProgress restores 0/9 locks', async () => {
+      assert.equal(E.getState().queue.length, 0);
+      await E.Tour.startTabTour('queue');
+      assert.equal(E.getState().queue.length, 1, 'auto-seeded 1 TITLE_OVERFLOW item for hands-on Tab 04 tour');
+      const nextBtn = doc.getElementById('btnTourNext');
+
+      // Stop 1: select TITLE_OVERFLOW in #srqFilter
+      const filter = doc.getElementById('srqFilter');
+      filter.value = 'TITLE_OVERFLOW';
+      filter.dispatchEvent(new window.Event('change', { bubbles: true }));
+      assert.equal(nextBtn.disabled, false);
+      nextBtn.click();
+
+      // Stop 2: shorten quarantined title inline in #queueHost input[data-fix]
+      assert.equal(nextBtn.disabled, true);
+      const fixInp = doc.querySelector('#queueHost input[data-fix]');
+      assert.ok(fixInp, 'inline title fix input present');
+      fixInp.value = 'ShortenedMotionToCompelProd';
+      fixInp.dispatchEvent(new window.Event('input', { bubbles: true }));
+      assert.equal(nextBtn.disabled, false);
+      nextBtn.click();
+
+      // Stop 3: choice confirmation on INV-SRQ-03
+      doc.querySelector('#tourTaskChoiceHost [data-tour-choice="0"]').click();
+      assert.equal(nextBtn.disabled, false);
+
+      // Reset progress restores 0/9 locks cleanly while keeping archive chains valid
+      E.Tour.resetProgress();
+      assert.equal(E.Tour.certifiedCount(), 0);
+      assert.equal(E.Tour.isTabUnlocked('constructor'), false);
+      assert.equal(doc.getElementById('tourHeaderBadge').textContent, '0/9');
+      assert.ok(doc.querySelector('#view-constructor .tour-lock-overlay'));
+      assert.equal(E.verifyChain(E.getState().ledger).ok, true);
+      assert.equal(E.verifyAuditChain(E.getState().audit).ok, true);
+    });
+  } finally {
+    window.close();
+  }
+}
+
 function documentValue(window, name) {
   return window.document.body.getAttribute(name);
 }
