@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each signed-in user may READ their own account document (entitlement, usage, saved profile).
+    // Entitlement and usage are written ONLY by Cloud Functions (Admin SDK bypasses these rules),
+    // so a user can never grant themselves a plan or reset the 15-file counter from the browser.
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      // Clients may only write their own saved-preferences blobs, never entitlement/usage/billing.
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['tour', 'profile'])
+        && (!('tour' in request.resource.data) || request.resource.data.tour.size() < 200)
+        && (!('profile' in request.resource.data) || request.resource.data.profile.size() < 50);
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

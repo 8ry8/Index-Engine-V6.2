@@ -24,6 +24,7 @@ const dom = new JSDOM(html, {
     Object.defineProperty(window, 'crypto', { configurable: true, value: webcrypto });
     window.TextEncoder = TextEncoder;
     window.TextDecoder = TextDecoder;
+    window.EFNAI_CONFIG = { bypass: true };
     Object.defineProperty(window, 'indexedDB', { configurable: true, value: undefined });
   },
 });

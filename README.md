@@ -80,3 +80,10 @@ npm run build:terminal
 - [`docs/NEXT-STEPS-ROADMAP.md`](docs/NEXT-STEPS-ROADMAP.md): exact commands for macOS notarization, iOS App Store Connect, and Google Play Console release plus post-release priorities.
 - [`docs/GUIDE-SPA.md`](docs/GUIDE-SPA.md), [`docs/GUIDE-MACOS.md`](docs/GUIDE-MACOS.md), [`docs/GUIDE-IOS.md`](docs/GUIDE-IOS.md), [`docs/GUIDE-ANDROID.md`](docs/GUIDE-ANDROID.md), [`docs/GUIDE-RELEASE.md`](docs/GUIDE-RELEASE.md).
 - [`docs/SESSION-PLAN.md`](docs/SESSION-PLAN.md) & [`docs/SESSION-9-REPORT.md`](docs/SESSION-9-REPORT.md).
+
+## Accounts, free tier and paywall
+
+- **Login portal:** email/password, Google and Apple sign-in (Firebase Auth). Each login gets its own archive, tour progress and plan; passwords are never stored in plain text.
+- **Free tier:** Welcome Tour is free. Passing a tab's quiz unlocks it for up to **15 file names** (a file's journey through all tabs counts once). After that a plan is required: daily, weekly, monthly or annual with a free trial.
+- **Demo mode:** until real keys are set in `window.EFNAI_CONFIG` (see [backend/README.md](backend/README.md)), accounts live on the device and checkout is simulated.
+- **Backend:** `backend/` holds the Firestore rules and Cloud Functions (Stripe checkout and webhook, quota counter, store-receipt stub).

@@ -24,7 +24,7 @@ vc.on('jsdomError', error => {
 });
 vc.on('error', error => runtimeErrors.push('console.error: ' + error));
 
-function appWithSeed(seed = {}, indexedDBFactory = new IDBFactory()) {
+function appWithSeed(seed = {}, indexedDBFactory = new IDBFactory(), config = { bypass: true }) {
   const dom = new JSDOM(html, {
     url: 'http://localhost/v9/index.html',
     runScripts: 'dangerously',
@@ -34,6 +34,7 @@ function appWithSeed(seed = {}, indexedDBFactory = new IDBFactory()) {
       Object.defineProperty(window, 'crypto', { configurable: true, value: webcrypto });
       window.TextEncoder = TextEncoder;
       window.TextDecoder = TextDecoder;
+      window.EFNAI_CONFIG = config;
       if (indexedDBFactory) {
         Object.defineProperty(window, 'indexedDB', { configurable: true, value: indexedDBFactory });
         window.IDBKeyRange = IDBKeyRange;
@@ -404,6 +405,7 @@ async function run() {
 
     await featureChecks();
     await welcomeTourChecks();
+    await accountChecks();
 
     await check('runtime boots without JavaScript errors', () => assert.deepEqual(runtimeErrors, []));
   } finally {
@@ -673,6 +675,98 @@ async function featureChecks() {
   } finally {
     window.close();
   }
+}
+
+async function accountChecks() {
+  const dom = appWithSeed({}, new IDBFactory(), { bypass: false });
+  const { window } = dom;
+  const doc = window.document;
+  const E = window.IndexEngine;
+  const A = E.Account;
+  const tick = (ms = 20) => new Promise(r => setTimeout(r, ms));
+  const setVal = (id, v) => { doc.getElementById(id).value = v; };
+  const submit = () => doc.getElementById('acctForm').dispatchEvent(new window.Event('submit', { cancelable: true, bubbles: true }));
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (!fn()) { if (Date.now() - t > ms) throw new Error('timeout'); await tick(25); } };
+
+  await check('account: demo mode shows a non-dismissable login gate before the app loads', async () => {
+    await waitFor(() => doc.getElementById('accountDialog').hasAttribute('open'));
+    assert.equal(A.mode(), 'local');
+    assert.equal(A.user(), null);
+    assert.equal(doc.getElementById('acctSubmit').textContent, 'Sign in');
+  });
+  await check('account: sign-up enforces valid email, strong password and confirmation', async () => {
+    doc.getElementById('acctModeToggle').click();
+    setVal('acctEmail', 'not-an-email'); setVal('acctPassword', 'abc12345'); setVal('acctConfirm', 'abc12345');
+    submit(); await tick();
+    assert.match(doc.getElementById('acctError').textContent, /valid email/i);
+    setVal('acctEmail', 'user@example.com'); setVal('acctPassword', 'short'); setVal('acctConfirm', 'short');
+    submit(); await tick();
+    assert.match(doc.getElementById('acctError').textContent, /8 characters/);
+    setVal('acctPassword', 'LongEnough1'); setVal('acctConfirm', 'Different1');
+    submit(); await tick();
+    assert.match(doc.getElementById('acctError').textContent, /do not match/);
+  });
+  await check('account: valid sign-up unlocks the app, stores only a PBKDF2 hash, and keeps the legacy store', async () => {
+    setVal('acctConfirm', 'LongEnough1'); setVal('acctPassword', 'LongEnough1');
+    submit();
+    assert.equal(await E.ready, true);
+    assert.equal(A.user().email, 'user@example.com');
+    assert.equal(doc.getElementById('accountDialog').hasAttribute('open'), false);
+    const users = window.localStorage.getItem('ie9.acct.users');
+    assert.ok(users && !users.includes('LongEnough1'), 'password must never be stored in plain text');
+    assert.match(users, /"iter":150000/);
+    assert.equal(E.Store.K.ledger, 'ie9.ledger', 'first account adopts the existing un-namespaced archive');
+    assert.equal(doc.getElementById('btnAccount').textContent, 'Free 0/15');
+  });
+  await check('account: wrong password is rejected generically and repeated failures lock out', async () => {
+    const b = A.state.backend;
+    for (let i = 0; i < 5; i++) await assert.rejects(b.signIn('user@example.com', 'Wrong1234'), /Incorrect email or password/);
+    await assert.rejects(b.signIn('user@example.com', 'LongEnough1'), /Too many attempts/);
+    await assert.rejects(b.signIn('ghost@example.com', 'Whatever12'), /Too many attempts|Incorrect/);
+  });
+  const rec = (i) => canonical(undefined, { date: '2024.03.' + String(i + 1).padStart(2, '0') });
+  const parts = (i) => { const p = rec(i); delete p.id; return p; };
+  await check('paywall: 15 distinct files are free, the 16th is blocked and opens the plan dialog', async () => {
+    for (let i = 0; i < 15; i++) {
+      await E.commitRecord(parts(i), { oldName: 'file' + i + '.pdf', extension: 'pdf', provenance: 'test' });
+    }
+    assert.deepEqual(Object.assign({}, A.usage()), { used: 15, limit: 15, remaining: 0, entitled: false });
+    await assert.rejects(E.commitRecord(parts(15), { oldName: 'file15.pdf', extension: 'pdf', provenance: 'test' }), e => e.code === 'PAYWALL');
+    assert.equal(doc.getElementById('planDialog').hasAttribute('open'), true);
+    assert.match(doc.getElementById('planStatus').textContent, /Free limit reached/);
+    assert.equal(doc.querySelectorAll('#planList [data-plan]').length, 4);
+    assert.equal(doc.getElementById('btnAccount').textContent, 'Free 15/15');
+  });
+  await check('paywall: a file that already used a credit can keep moving through the app', async () => {
+    assert.equal(A.assertCanIntake('file:file3.pdf', {}), true);
+    assert.throws(() => A.assertCanIntake('file:brand-new.pdf', {}), e => e.code === 'PAYWALL');
+    assert.equal(A.assertCanIntake('file:demo.pdf', { provenance: 'demo-seed' }), true, 'demo seeds are exempt');
+  });
+  await check('paywall: choosing a plan starts the free trial and lifts the limit', async () => {
+    await A.choosePlan('weekly');
+    assert.equal(A.state.ent.status, 'trialing');
+    assert.equal(A.isEntitled(), true);
+    const res = await E.commitRecord(parts(15), { oldName: 'file15.pdf', extension: 'pdf', provenance: 'test' });
+    assert.ok(res && res.row);
+    assert.equal(doc.getElementById('btnAccount').textContent, 'Pro trial');
+  });
+  await check('paywall: entitlement expires when the trial or period ends', () => {
+    const now = 1_000_000;
+    assert.equal(A.entitlementActive({ status: 'trialing', trialEndsAt: now + 1 }, now), true);
+    assert.equal(A.entitlementActive({ status: 'trialing', trialEndsAt: now - 1 }, now), false);
+    assert.equal(A.entitlementActive({ status: 'active', periodEnd: now - 1 }, now), false);
+    assert.equal(A.entitlementActive({ status: 'active', periodEnd: now + 5 }, now), true);
+    assert.equal(A.entitlementActive({ status: 'free' }, now), false);
+    assert.equal(A.entitlementActive(null, now), false);
+  });
+  await check('account: password policy and email validation helpers', () => {
+    assert.ok(A.passwordProblem('short1'));
+    assert.ok(A.passwordProblem('allletters'));
+    assert.equal(A.passwordProblem('Valid1234'), '');
+    assert.equal(A.validEmail('a@b.co'), true);
+    assert.equal(A.validEmail('a@b'), false);
+  });
+  dom.window.close();
 }
 
 async function welcomeTourChecks() {
