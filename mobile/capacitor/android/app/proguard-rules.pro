@@ -28,5 +28,6 @@
 -keepclassmembers class org.efnai.indexengine.MainActivity$NativeExportBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+-keep class org.efnai.indexengine.EfnaiPurchasesPlugin { *; }
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile

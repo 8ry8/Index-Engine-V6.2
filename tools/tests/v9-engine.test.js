@@ -759,14 +759,124 @@ async function accountChecks() {
     assert.equal(A.entitlementActive({ status: 'free' }, now), false);
     assert.equal(A.entitlementActive(null, now), false);
   });
-  await check('account: password policy and email validation helpers', () => {
+  await check('account: password policy, email validation helpers, and org.efnai.indexengine.* store product IDs', async () => {
     assert.ok(A.passwordProblem('short1'));
     assert.ok(A.passwordProblem('allletters'));
     assert.equal(A.passwordProblem('Valid1234'), '');
     assert.equal(A.validEmail('a@b.co'), true);
     assert.equal(A.validEmail('a@b'), false);
+    assert.equal(A.isAdmin(), false, 'standard user must not be admin');
+    assert.equal(doc.getElementById('btnAdmin').hidden, true);
+    await assert.rejects(A.setPolicy({ paywallEnabled: false }), /Administrator privileges/i);
+    for (const plan of A.config.plans) {
+      assert.equal(plan.storeProductId, 'org.efnai.indexengine.' + plan.id);
+    }
+    for (const email of ['b@pulselaw.me', 'brian.kingbsk@gmail.com', 'brianking00999@gmail.com', 'briansking@me.com']) {
+      assert.ok(A.ADMIN_SEED.includes(email), email + ' must be in seed admin allowlist');
+    }
   });
   dom.window.close();
+
+  // Second isolated session: verify Admin Governance Console, one-click tab locking, preview mode, paywall policy & promo codes
+  const adminDom = appWithSeed({}, new IDBFactory(), { bypass: false });
+  const aw = adminDom.window;
+  const adoc = aw.document;
+  const AE = aw.IndexEngine;
+  const AA = AE.Account;
+  try {
+    await check('admin: authorized Admin email (B@pulselaw.me) unlocks Admin Governance Console, Pro bypass, and activation code generator', async () => {
+      await waitFor(() => adoc.getElementById('accountDialog').hasAttribute('open'));
+      adoc.getElementById('acctModeToggle').click();
+      adoc.getElementById('acctEmail').value = 'B@pulselaw.me';
+      adoc.getElementById('acctPassword').value = 'AdminPass123';
+      adoc.getElementById('acctConfirm').value = 'AdminPass123';
+      adoc.getElementById('acctForm').dispatchEvent(new aw.Event('submit', { cancelable: true, bubbles: true }));
+      assert.equal(await AE.ready, true);
+      assert.equal(AA.isAdmin(), true);
+      assert.equal(AA.isEntitled(), true);
+      assert.equal(adoc.getElementById('btnAdmin').hidden, false);
+      assert.equal(adoc.getElementById('btnAccount').textContent, 'Admin · Pro');
+
+      // Open Admin Governance Console
+      adoc.getElementById('btnAdmin').click();
+      assert.equal(adoc.getElementById('adminDialog').hasAttribute('open'), true);
+      assert.equal(adoc.querySelectorAll('#adminTabLockGrid [data-admin-tab-lock]').length, 9);
+      assert.match(adoc.getElementById('adminLockSummaryBadge').textContent, /9\/9 Unlocked/);
+
+      // All 9 tabs start unlocked by default
+      for (const id of AE.Tour.TAB_ORDER) {
+        assert.equal(AE.Tour.getTabLockMode(id), 'unlocked');
+        assert.equal(AE.Tour.isTabUnlocked(id), true);
+        assert.equal(adoc.querySelector('#view-' + id + ' .tour-lock-overlay'), null);
+      }
+    });
+
+    await check('admin: one-click Quiz-Lock All, Hard-Lock All, per-tab lock, Admin bypass/preview, and Unlock All work cleanly', async () => {
+      // Lock all behind >=85% quiz
+      await AA.lockAllTabs('quiz');
+      assert.equal(AE.Tour.getTabLockMode('constructor'), 'quiz');
+      // Admin bypasses locks by default unless previewing
+      assert.equal(AE.Tour.isTabUnlocked('constructor'), true, 'Admin bypasses tab locks by default');
+      AA.setPreviewLocks(true);
+      assert.equal(AE.Tour.isTabUnlocked('constructor'), false, 'Preview mode shows quiz lock as regular user');
+      assert.ok(adoc.querySelector('#view-constructor .tour-lock-overlay'), 'quiz lock overlay rendered in preview mode');
+
+      // Hard-lock a single tab (ledger) -> blocks even guided tour access
+      await AA.setTabLock('ledger', 'hard');
+      assert.equal(AE.Tour.getTabLockMode('ledger'), 'hard');
+      assert.equal(AE.Tour.isTabUnlocked('ledger'), false);
+      assert.match(adoc.querySelector('#view-ledger .tour-lock-overlay').textContent, /Locked by Administrator/);
+
+      // One-click Unlock All restores all 9 tabs to unlocked immediately
+      await AA.lockAllTabs('unlocked');
+      for (const id of AE.Tour.TAB_ORDER) {
+        assert.equal(AE.Tour.getTabLockMode(id), 'unlocked');
+        assert.equal(AE.Tour.isTabUnlocked(id), true);
+        assert.equal(adoc.querySelector('#view-' + id + ' .tour-lock-overlay'), null);
+      }
+      AA.setPreviewLocks(false);
+    });
+
+    await check('admin & paywall: Admin-generated promo code redeems Pro entitlement for a standard user, and paywall policy toggle works', async () => {
+      const promo = await AA.createPromo({ plan: 'annual', maxUses: 1 });
+      assert.match(promo.code, /^EFNAI-ANN-[A-F0-9]{8}$/);
+
+      // Create & switch to a second non-admin user sharing the same localStorage policy & promo store
+      const seedSnapshot = {};
+      for (const k of ['ie9.acct.users', 'ie9.acct.policy', 'ie9.acct.promos']) {
+        const raw = aw.localStorage.getItem(k);
+        if (raw) seedSnapshot[k] = JSON.parse(raw);
+      }
+      const userDom = appWithSeed(seedSnapshot, new IDBFactory(), { bypass: false });
+      const uw = userDom.window;
+      try {
+        await waitFor(() => uw.document.getElementById('accountDialog').hasAttribute('open'));
+        const UA = uw.IndexEngine.Account;
+        await UA.signUp('member@example.com', 'MemberPass1');
+        assert.equal(await uw.IndexEngine.ready, true);
+        assert.equal(UA.isAdmin(), false);
+        assert.equal(UA.isEntitled(), false);
+
+        // Redeem the single-use activation code
+        await UA.redeemPromo(promo.code);
+        assert.equal(UA.isEntitled(), true);
+        assert.equal(UA.state.ent.plan, 'annual');
+        assert.equal(UA.state.ent.source, 'promo');
+
+        // Re-using a 1-use promo code is rejected
+        await assert.rejects(UA.redeemPromo(promo.code), /usage limit/i);
+      } finally {
+        uw.close();
+      }
+
+      // Admin can also disable paywall globally or adjust freeFileLimit
+      await AA.setPolicy({ paywallEnabled: false, freeFileLimit: 25 });
+      assert.equal(AA.policy().paywallEnabled, false);
+      assert.equal(AA.policy().freeFileLimit, 25);
+    });
+  } finally {
+    aw.close();
+  }
 }
 
 async function welcomeTourChecks() {
@@ -811,21 +921,23 @@ async function welcomeTourChecks() {
   await E.ready;
   const doc = window.document;
   try {
-    await check('Welcome Tour initializes all 9 tabs as locked with 12-question quizzes and End-of-Tab Capstone Labs', () => {
+    await check('Welcome Tour initializes all 9 tabs as unlocked by default while preserving 12-question quizzes and End-of-Tab Capstone Labs', () => {
       assert.equal(E.Tour.PASS_THRESHOLD, 85);
       assert.equal(E.Tour.TOUR_DATA.length, 9);
       assert.deepEqual(Array.from(E.Tour.TOUR_DATA, t => t.id), ['dashboard','constructor','ingest','queue','search','cleanup','packages','ledger','settings']);
       assert.equal(E.Tour.certifiedCount(), 0);
       assert.equal(doc.getElementById('tourHeaderBadge').textContent, '0/9');
       for (const meta of E.Tour.TOUR_DATA) {
-        assert.equal(E.Tour.isTabUnlocked(meta.id), false, meta.id + ' should start locked');
+        assert.equal(E.Tour.getTabLockMode(meta.id), 'unlocked', meta.id + ' defaults to unlocked mode');
+        assert.equal(E.Tour.isTabUnlocked(meta.id), true, meta.id + ' should start unlocked');
+        assert.equal(E.Tour.isTabCertified(meta.id), false, meta.id + ' starts uncertified');
         assert.ok(meta.stops.length >= 3, meta.id + ' stops');
         assert.ok(meta.capstone && typeof meta.capstone.validate === 'function', meta.id + ' capstone');
         assert.ok(meta.quiz.length >= 10 && meta.quiz.length <= 15, meta.id + ' quiz length');
         assert.equal(meta.quiz.length, 12, meta.id + ' 12-question bank');
-        assert.ok(doc.querySelector('#view-' + meta.id + ' .tour-lock-overlay'), meta.id + ' lock overlay rendered');
+        assert.equal(doc.querySelector('#view-' + meta.id + ' .tour-lock-overlay'), null, meta.id + ' has no lock overlay by default');
       }
-      assert.equal(E.Tour.canUseElement(doc.getElementById('btnPrefill')), false, 'uncertified tab control should be gated');
+      assert.equal(E.Tour.canUseElement(doc.getElementById('btnPrefill')), true, 'controls are open when tabs are unlocked by default');
     });
 
     await check('Welcome Tour Center narrates with Web Speech audio, live word-boundary subtitles, and playback controls', () => {
@@ -863,14 +975,21 @@ async function welcomeTourChecks() {
       E.Tour.closeWelcome();
     });
 
-    await check('guided stops require valid user input (click, custom title typing, extension input) and spotlight only the active control', async () => {
+    await check('when Admin enables quiz-lock mode, guided stops require valid user input and spotlight only the active control', async () => {
+      // Simulate Admin enabling quiz-lock mode on all 9 tabs
+      E.Account.state.isAdmin = true;
+      await E.Account.lockAllTabs('quiz');
+      E.Account.setPreviewLocks(true);
+      assert.equal(E.Tour.isTabUnlocked('constructor'), false);
+      assert.ok(doc.querySelector('#view-constructor .tour-lock-overlay'));
+
       await E.Tour.startTabTour('constructor');
       const nextBtn = doc.getElementById('btnTourNext');
       const prefillBtn = doc.getElementById('btnPrefill');
       const copyBtn = doc.getElementById('btnCopyName');
       assert.equal(nextBtn.disabled, true, 'Stop 1 blocks advancing before clicking Load sample');
       assert.equal(E.Tour.canUseElement(prefillBtn), true, 'spotlighted target is accessible');
-      assert.equal(E.Tour.canUseElement(copyBtn), false, 'non-spotlighted control on locked tab remains gated');
+      assert.equal(E.Tour.canUseElement(copyBtn), false, 'non-spotlighted control on quiz-locked tab remains gated');
 
       prefillBtn.click();
       assert.equal(nextBtn.disabled, false, 'clicking Load sample unlocks Next Stop');
@@ -910,7 +1029,6 @@ async function welcomeTourChecks() {
     });
 
     await check('End-of-Tab Interactive Capstone Lab validates hands-on mastery across all 9 tabs before quiz launch', () => {
-      // Advance from final Constructor stop into the End-of-Tab Capstone Component
       doc.getElementById('btnTourNext').click();
       const capDlg = doc.getElementById('tourCapstoneDialog');
       assert.equal(capDlg.hasAttribute('open'), true, 'End-of-Tab Capstone dialog opened');
@@ -918,18 +1036,15 @@ async function welcomeTourChecks() {
       const capInput = doc.getElementById('tourCapstoneInput');
       assert.equal(quizLaunchBtn.disabled, true, 'quiz launch stays gated until Capstone Lab exercise is solved');
 
-      // Broken default value has primary TYPE = NA -> must fail validation
       doc.getElementById('btnCapstoneCheck').click();
       assert.equal(quizLaunchBtn.disabled, true);
       assert.equal(E.Tour.isCapstoneDone('constructor'), false);
 
-      // Repair Slot 3 from NA to LEAS -> passes live parseName + taxonomy validation
       capInput.value = '2026.07.15.HarborMatter.LEAS.SCAN.SignedLeasePacket.FINAL.CONF.TENN.HOUS.NA.BKing.FILE00000001';
       doc.getElementById('btnCapstoneCheck').click();
       assert.equal(E.Tour.isCapstoneDone('constructor'), true);
       assert.equal(quizLaunchBtn.disabled, false);
 
-      // Verify all 9 tabs' Capstone validators reject invalid input and accept canonical answers
       const validAnswers = {
         dashboard: 'srq_jump',
         constructor: '2026.07.15.HarborMatter.TRAN.SCAN.SignedLeasePacket.FINAL.CONF.TENN.HOUS.NA.BKing.FILE00000001',
@@ -947,24 +1062,23 @@ async function welcomeTourChecks() {
       }
     });
 
-    await check('12-question certification quiz keeps tab locked below 85% (10/12 = 83%) and unlocks full tab at >=85% (11/12 = 92%) without polluting SHA-256 chains', async () => {
+    await check('12-question certification quiz keeps quiz-locked tab locked below 85% (10/12 = 83%) and unlocks full tab at >=85% (11/12 = 92%) without polluting SHA-256 chains', async () => {
       const ledgerBefore = JSON.stringify(E.getState().ledger);
       const auditBefore = JSON.stringify(E.getState().audit);
 
-      // Launch Constructor 12-Q quiz straight from Capstone Lab
       doc.getElementById('btnCapstoneStartQuiz').click();
       const quizDlg = doc.getElementById('tourQuizDialog');
       assert.equal(quizDlg.hasAttribute('open'), true);
       assert.equal(E.Tour.getState().quiz.questions.length, 12);
 
-      // Attempt 1: answer 10 correct, 2 wrong -> 83% (< 85%) -> MUST STAY LOCKED
+      // Attempt 1: answer 10 correct, 2 wrong -> 83% (< 85%) -> MUST STAY LOCKED in quiz mode
       for (let i = 0; i < 12; i++) {
         const q = E.Tour.getState().quiz.questions[i];
         const pick = i < 10 ? q.correctIdx : (q.correctIdx + 1) % q.options.length;
         doc.querySelector('[data-q-opt="' + pick + '"]').click();
         doc.getElementById('btnQuizNextQ').click();
       }
-      assert.equal(E.Tour.isTabUnlocked('constructor'), false, '83% (10/12) must not unlock tab');
+      assert.equal(E.Tour.isTabUnlocked('constructor'), false, '83% (10/12) must not unlock quiz-locked tab');
       assert.equal(E.Tour.getState().bestScores.constructor, 83);
       assert.ok(doc.querySelector('#view-constructor .tour-lock-overlay'), 'lock overlay remains present after 83% attempt');
       assert.ok(doc.getElementById('btnQuizRetry'), 'Retry button shown after sub-85% attempt');
@@ -977,7 +1091,8 @@ async function welcomeTourChecks() {
         doc.querySelector('[data-q-opt="' + pick + '"]').click();
         doc.getElementById('btnQuizNextQ').click();
       }
-      assert.equal(E.Tour.isTabUnlocked('constructor'), true, '92% (11/12) unlocks tab');
+      assert.equal(E.Tour.isTabCertified('constructor'), true);
+      assert.equal(E.Tour.isTabUnlocked('constructor'), true, '92% (11/12) unlocks quiz-locked tab');
       assert.equal(E.Tour.certifiedCount(), 1);
       assert.equal(doc.getElementById('tourHeaderBadge').textContent, '1/9');
       assert.equal(doc.querySelector('#view-constructor .tour-lock-overlay'), null, 'lock overlay removed once certified');
@@ -985,7 +1100,6 @@ async function welcomeTourChecks() {
       doc.getElementById('btnQuizUseTab').click();
       assert.equal(quizDlg.hasAttribute('open'), false);
 
-      // Verify isolated persistence and zero mutation of cryptographic chains or backups
       const savedTour = JSON.parse(window.localStorage.getItem(E.Tour.KEY));
       assert.equal(savedTour.unlocked.constructor, true);
       assert.equal(savedTour.capstonesDone.constructor, true);
@@ -995,20 +1109,18 @@ async function welcomeTourChecks() {
       assert.equal(Object.hasOwn(backup, 'tour'), false);
     });
 
-    await check('out-of-order Review Queue tour auto-seeds training data for dropdown/inline-input stops and resetProgress restores 0/9 locks', async () => {
+    await check('out-of-order Review Queue tour auto-seeds training data, resetProgress clears certifications, and Admin unlock restores default open tabs', async () => {
       assert.equal(E.getState().queue.length, 0);
       await E.Tour.startTabTour('queue');
       assert.equal(E.getState().queue.length, 1, 'auto-seeded 1 TITLE_OVERFLOW item for hands-on Tab 04 tour');
       const nextBtn = doc.getElementById('btnTourNext');
 
-      // Stop 1: select TITLE_OVERFLOW in #srqFilter
       const filter = doc.getElementById('srqFilter');
       filter.value = 'TITLE_OVERFLOW';
       filter.dispatchEvent(new window.Event('change', { bubbles: true }));
       assert.equal(nextBtn.disabled, false);
       nextBtn.click();
 
-      // Stop 2: shorten quarantined title inline in #queueHost input[data-fix]
       assert.equal(nextBtn.disabled, true);
       const fixInp = doc.querySelector('#queueHost input[data-fix]');
       assert.ok(fixInp, 'inline title fix input present');
@@ -1017,16 +1129,20 @@ async function welcomeTourChecks() {
       assert.equal(nextBtn.disabled, false);
       nextBtn.click();
 
-      // Stop 3: choice confirmation on INV-SRQ-03
       doc.querySelector('#tourTaskChoiceHost [data-tour-choice="0"]').click();
       assert.equal(nextBtn.disabled, false);
 
-      // Reset progress restores 0/9 locks cleanly while keeping archive chains valid
       E.Tour.resetProgress();
       assert.equal(E.Tour.certifiedCount(), 0);
-      assert.equal(E.Tour.isTabUnlocked('constructor'), false);
+      assert.equal(E.Tour.isTabUnlocked('constructor'), false, 'still quiz-locked while Admin quiz policy is active');
       assert.equal(doc.getElementById('tourHeaderBadge').textContent, '0/9');
       assert.ok(doc.querySelector('#view-constructor .tour-lock-overlay'));
+
+      // Restore default unlocked policy
+      await E.Account.lockAllTabs('unlocked');
+      E.Account.setPreviewLocks(false);
+      assert.equal(E.Tour.isTabUnlocked('constructor'), true);
+      assert.equal(doc.querySelector('#view-constructor .tour-lock-overlay'), null);
       assert.equal(E.verifyChain(E.getState().ledger).ok, true);
       assert.equal(E.verifyAuditChain(E.getState().audit).ok, true);
     });

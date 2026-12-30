@@ -1,21 +1,230 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — EFNAI Index Engine v9.1.0.1
+// ===============================================================
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Client-Readable: Owner (get) or Admin (get, list)
+// Client-Writable Fields (Owner only; create & update):
+//   - tour: map (optional, size <= 30 keys) — Welcome Tour, Capstone & Quiz state
+//   - profile: map (optional, size <= 25 keys) — User workspace preferences
+// Server-Only Fields (Immutable to all clients; written exclusively via Cloud Functions Admin SDK):
+//   - entitlement: map — Subscription / trial plan state (Stripe / Store / Promo source of truth)
+//   - usage: map — Distinct file intake counter keys against free-tier quota
+//   - billing: map — Stripe customer linkage (stripeCustomerId)
+//   - role: string — Server-assigned role (e.g., 'admin')
+//
+// Collection: config
+// Document ID: app (Singleton global application policy)
+// Client-Readable: Any signed-in user (get only; list denied)
+// Client-Writable: Admin only (create, update; delete denied)
+// Fields:
+//   - tabLockMode: string (required, enum: 'unlocked' | 'quiz' | 'hard')
+//   - lockedTabs: map (required, keys subset of the 9 workspace tabs, values in 'unlocked' | 'quiz' | 'hard')
+//   - autoOpenTour: bool (optional)
+//   - paywallEnabled: bool (optional)
+//   - freeFileLimit: int (optional, 0..100000)
+//   - trialDays: int (optional, 0..365)
+//   - adminBypassLocks: bool (optional)
+//   - adminEmails: list (optional, size <= 25)
+//   - paymentLinks: map (optional, keys subset of ['daily', 'weekly', 'monthly', 'annual', 'portal'])
+//   - updatedAt: int | timestamp (optional)
+//   - updatedBy: string (optional, size <= 200)
+//
+// Collection: promoCodes/{code}
+//   - Server-only (Cloud Functions Admin SDK); all client reads/writes denied.
+//
+// Collection: adminAudit/{eventId}
+//   - Server-only append-only audit log (Cloud Functions Admin SDK); all client reads/writes denied.
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Each signed-in user may READ their own account document (entitlement, usage, saved profile).
-    // Entitlement and usage are written ONLY by Cloud Functions (Admin SDK bypasses these rules),
-    // so a user can never grant themselves a plan or reset the 15-file counter from the browser.
-    match /users/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
 
-      // Clients may only write their own saved-preferences blobs, never entitlement/usage/billing.
-      allow create, update: if request.auth != null
-        && request.auth.uid == uid
-        && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['tour', 'profile'])
-        && (!('tour' in request.resource.data) || request.resource.data.tour.size() < 200)
-        && (!('profile' in request.resource.data) || request.resource.data.profile.size() < 50);
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAllowlistedAdminEmail() {
+      return isSignedIn()
+        && request.auth.token.get('email_verified', false) == true
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in [
+          'b@pulselaw.me',
+          'brian.kingbsk@gmail.com',
+          'brianking00999@gmail.com',
+          'brianking0099@gmail.com',
+          'briansking@me.com'
+        ];
+    }
+
+    function hasAdminRoleDoc() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && (
+          request.auth.token.get('admin', false) == true
+          || isAllowlistedAdminEmail()
+          || hasAdminRoleDoc()
+        );
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Applied on BOTH create and update)
+    // ===============================================================
+
+    function isValidUserClientData(data) {
+      return (!('tour' in data) || (data.tour is map && data.tour.size() <= 30))
+        && (!('profile' in data) || (data.profile is map && data.profile.size() <= 25));
+    }
+
+    function isValidLockMode(mode) {
+      return mode is string && mode in ['unlocked', 'quiz', 'hard'];
+    }
+
+    function isValidOptionalTabLock(tabs, key) {
+      return !(key in tabs) || isValidLockMode(tabs[key]);
+    }
+
+    function isValidLockedTabs(tabs) {
+      return tabs is map
+        && tabs.keys().hasOnly([
+          'dashboard',
+          'constructor',
+          'ingest',
+          'queue',
+          'search',
+          'cleanup',
+          'packages',
+          'ledger',
+          'settings'
+        ])
+        && isValidOptionalTabLock(tabs, 'dashboard')
+        && isValidOptionalTabLock(tabs, 'constructor')
+        && isValidOptionalTabLock(tabs, 'ingest')
+        && isValidOptionalTabLock(tabs, 'queue')
+        && isValidOptionalTabLock(tabs, 'search')
+        && isValidOptionalTabLock(tabs, 'cleanup')
+        && isValidOptionalTabLock(tabs, 'packages')
+        && isValidOptionalTabLock(tabs, 'ledger')
+        && isValidOptionalTabLock(tabs, 'settings');
+    }
+
+    function isValidOptionalPaymentLink(links, key) {
+      return !(key in links)
+        || links[key] == null
+        || (links[key] is string && links[key].size() <= 2048);
+    }
+
+    function isValidPaymentLinks(links) {
+      return links is map
+        && links.keys().hasOnly(['daily', 'weekly', 'monthly', 'annual', 'portal'])
+        && isValidOptionalPaymentLink(links, 'daily')
+        && isValidOptionalPaymentLink(links, 'weekly')
+        && isValidOptionalPaymentLink(links, 'monthly')
+        && isValidOptionalPaymentLink(links, 'annual')
+        && isValidOptionalPaymentLink(links, 'portal');
+    }
+
+    function isValidAppConfig(data) {
+      return hasOnlyAllowedFields([
+          'tabLockMode',
+          'lockedTabs',
+          'autoOpenTour',
+          'paywallEnabled',
+          'freeFileLimit',
+          'trialDays',
+          'adminBypassLocks',
+          'adminEmails',
+          'paymentLinks',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && hasRequiredFields(['tabLockMode', 'lockedTabs'])
+        && isValidLockMode(data.tabLockMode)
+        && isValidLockedTabs(data.lockedTabs)
+        && (!('autoOpenTour' in data) || data.autoOpenTour is bool)
+        && (!('paywallEnabled' in data) || data.paywallEnabled is bool)
+        && (!('freeFileLimit' in data) || (data.freeFileLimit is int && data.freeFileLimit >= 0 && data.freeFileLimit <= 100000))
+        && (!('trialDays' in data) || (data.trialDays is int && data.trialDays >= 0 && data.trialDays <= 365))
+        && (!('adminBypassLocks' in data) || data.adminBypassLocks is bool)
+        && (!('adminEmails' in data) || (
+          data.adminEmails is list
+          && data.adminEmails.size() <= 25
+          && (data.adminEmails.size() == 0 || (data.adminEmails[0] is string && data.adminEmails[0].size() <= 254))
+        ))
+        && (!('paymentLinks' in data) || isValidPaymentLinks(data.paymentLinks))
+        && (!('updatedAt' in data) || (data.updatedAt is int && data.updatedAt >= 0) || data.updatedAt is timestamp)
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 200));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Per-user account document:
+    // - Owner can get their own doc; Admin can get or list user docs.
+    // - Clients may ONLY write 'tour' and 'profile' maps; 'entitlement', 'usage',
+    //   'billing', and 'role' are exclusively managed by Cloud Functions (Admin SDK).
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isOwner(uid)
+        && hasOnlyAllowedFields(['tour', 'profile'])
+        && isValidUserClientData(request.resource.data);
+
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tour', 'profile'])
+        && isValidUserClientData(request.resource.data);
+
       allow delete: if false;
     }
 
+    // Global application policy (Admin tab-locking and paywall configuration):
+    // - Readable (get) by signed-in users; writable (create/update) strictly by Admins.
+    match /config/app {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidAppConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Server-only promotional codes (accessed exclusively via Cloud Functions Admin SDK).
+    match /promoCodes/{code} {
+      allow read, write: if false;
+    }
+
+    // Server-only administrative audit trail (accessed exclusively via Cloud Functions Admin SDK).
+    match /adminAudit/{eventId} {
+      allow read, write: if false;
+    }
+
+    // Default deny catch-all for all other collections and subcollections.
     match /{document=**} {
       allow read, write: if false;
     }
