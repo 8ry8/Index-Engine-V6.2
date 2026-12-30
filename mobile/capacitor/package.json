@@ -29,9 +29,9 @@
     "@capacitor/cli": "9.2.1"
   },
   "overrides": {
-    "glob": "15.0.7",
-    "minimatch": "11.0.15",
+    "glob": "15.0.20",
+    "minimatch": "11.0.31",
     "plist": "5.0.1",
-    "tar": "8.1.9"
+    "tar": "8.2.3"
   }
 }
